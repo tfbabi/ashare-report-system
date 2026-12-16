@@ -633,6 +633,27 @@ def _pull_snapshot_legacy():
 
 
 def _pull_snapshot():
+    """实际拉取入口（2026-12-16 限流修复）：全程持跨进程拉取锁
+    （sina_pull_lock），与竞价 auction_fetch/节拍器/预热/滚动自拉互斥，
+    不再多进程同时全市场打源。等锁期间已有进程刚拉完落盘的，直接复用
+    那份快照（fetched_at 不早于本趟开始前 5 秒），不重复拉。"""
+    t_start = time.time()
+    sys.path.insert(0, HERE)
+    from sina_pull_lock import sina_pull_lock
+    with sina_pull_lock(timeout=180, who="intraday_digest"):
+        try:
+            with open(SHARED_CACHE, encoding="utf-8") as f:
+                d = json.load(f)
+            if float(d.get("fetched_at", 0)) >= t_start - 5:
+                stocks = _rows_to_stocks(d.get("rows"))
+                if stocks is not None:
+                    return stocks, []
+        except Exception:
+            pass
+        return _pull_snapshot_locked()
+
+
+def _pull_snapshot_locked():
     """实际拉取（fetch_snapshot 的拉取段），返回 {code: row} 与缺页列表。
 
     2026-11-20 竞速改造：有宇宙清单（base_info）时走双通道竞速——新浪

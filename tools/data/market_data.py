@@ -28,7 +28,15 @@ def fetch_text(url, timeout=25):
         return resp.read().decode('gbk', errors='replace')
 
 def fetch_sina_raw():
-    """全市场原始快照行（新浪字段原样）。小页 num=50、并发3、每页重试——沿用 intraday_digest 实测稳定口径。"""
+    """全市场原始快照行（新浪字段原样）。小页 num=50、并发3、每页重试——沿用 intraday_digest 实测稳定口径。
+    2026-12-16 限流修复：全程持跨进程拉取锁，与竞价/盘中拉取互斥。"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from sina_pull_lock import sina_pull_lock
+    with sina_pull_lock(timeout=180, who="market_data"):
+        return _fetch_sina_raw_locked()
+
+
+def _fetch_sina_raw_locked():
     def page(p):
         last = None
         for att in range(5):

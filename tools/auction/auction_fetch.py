@@ -53,8 +53,13 @@ def http_get(url, timeout):
 
 
 def fetch_tencent_batch(symbols):
+    # 2026-12-16 限流修复：urllib 经本机代理拉 qt.gtimg 大面积超时/截断
+    # （晚间实测腾讯通道仅 240–360 只；intraday_digest 同接口走 curl
+    # 5581 只全覆盖 35 秒），改 curl 传输与 digest 同路线，单批 -m 45。
+    import subprocess
     url = "https://qt.gtimg.cn/q=" + ",".join(symbols)
-    raw = http_get(url, 8).decode("gbk", "ignore")
+    raw = subprocess.run(["curl", "-s", "-m", "45", url],
+                         capture_output=True).stdout.decode("gbk", "ignore")
     out = {}
     for part in raw.split(";"):
         part = part.strip()
@@ -84,7 +89,7 @@ def fetch_em_page(page):
     url = ("https://82.push2.eastmoney.com/api/qt/clist/get?"
            f"pn={page}&pz=100&po=1&np=1&fltt=2&invt=2&fid=f12&fs={EM_FS}"
            "&fields=f2,f6,f12,f14,f17,f18")
-    for attempt in range(2):  # 高并发下偶发断连，重试一次
+    for attempt in range(3):  # 2026-12-16：代理断连率高，重试 2 次退避
         try:
             d = json.loads(http_get(url, 8))
             out = {}
@@ -99,15 +104,19 @@ def fetch_em_page(page):
                 out[x["f12"]] = {"open": open_px, "prev": prev, "amount": amt}
             return out
         except Exception:
-            if attempt == 1:
+            if attempt == 2:
                 raise
-            time.sleep(0.3)
+            time.sleep(0.5 * (attempt + 1))
 
 
 def fetch_sina_page(page):
+    # 2026-12-16 限流修复：num=100 大响应经本机代理频繁 IncompleteRead
+    # （晚间串行单页实测 5/6 失败），改 num=50 与 intraday_digest 同口径；
+    # 每页重试 4 次退避 0.5/1/2s（digest 实测稳定口径），单页最终失败率
+    # 从约三成降到百分级，缺页再由东财/腾讯并集补。
     url = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
-           f"Market_Center.getHQNodeData?page={page}&num=100&sort=symbol&asc=1&node=hs_a")
-    for attempt in range(2):  # 偶发断连/空返回，重试一次（与东财同款保险）
+           f"Market_Center.getHQNodeData?page={page}&num=50&sort=symbol&asc=1&node=hs_a")
+    for attempt in range(4):
         try:
             raw = http_get(url, 10).decode("gbk", "ignore")
             out = {}
@@ -115,9 +124,9 @@ def fetch_sina_page(page):
                 out[x.get("code", "")] = x  # 新浪原始行，原样保留
             return out
         except Exception:
-            if attempt == 1:
+            if attempt == 3:
                 raise
-            time.sleep(0.3)
+            time.sleep(0.5 * (2 ** attempt))
 
 
 MIN_COMPLETE_ROWS = 4000  # 竞价快照完整性下限（2026-11-19 保供令）：低于此行数判不完整、自动重拉一次
@@ -219,8 +228,11 @@ def run_attempt(deadline_secs):
     # 外层池手动管理：退出时 shutdown(wait=False)，不许腾讯池拖住全程
     outer = cf.ThreadPoolExecutor(max_workers=3)
     try:
-        f_s = outer.submit(_timed, "sina", fetch_sina_page, list(range(1, 61)), 8, sina_rows, deadline, cover=_covered)
-        f_e = outer.submit(_timed, "em", fetch_em_page, list(range(1, 61)), 8, em, deadline, cover=_covered)
+        # 2026-12-16 限流修复：三通道总并发 21→13（新浪4+东财4+腾讯5），
+        # 本机代理扛不住 21 路大响应并发（12-15 仅拉到 819 只）；覆盖收工
+        # 机制不变，正常日耗时仍在竞价窗口内。
+        f_s = outer.submit(_timed, "sina", fetch_sina_page, list(range(1, 116)), 4, sina_rows, deadline, cover=_covered)
+        f_e = outer.submit(_timed, "em", fetch_em_page, list(range(1, 61)), 4, em, deadline, cover=_covered)
         f_t = outer.submit(_timed, "tencent", fetch_tencent_batch, batches, 5, tencent, deadline, 6, cover=_covered)
         for fut in (f_s, f_e):
             try:
@@ -292,6 +304,15 @@ def main():
     if now < target and now.hour == 9:
         time.sleep((target - now).total_seconds())
 
+    # 2026-12-16 限流修复：全程持跨进程拉取锁，09:30 节拍器/预热/滚动
+    # 自拉排队等竞价拉完，不再叠加打源（sina_pull_lock）。
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from sina_pull_lock import sina_pull_lock
+    with sina_pull_lock(timeout=240, who="auction_fetch"):
+        return _main_locked()
+
+
+def _main_locked():
     rows, core = run_attempt(130)
     attempts = [{"attempt": 1, "rows": len(rows), "elapsed_sec": core["elapsed_sec"]}]
     if _is_incomplete(len(rows)):
@@ -299,8 +320,14 @@ def main():
         # 立即自动重拉一次（只一次，防打爆源站）；重拉结果无论行数多少都落盘，
         # 第几次拉取与每次行数写进 coverage 报告并打日志。
         print(f"竞价快照完整性自检：第 1 次拉取仅 {len(rows)} 只，低于完整下限 "
-              f"{MIN_COMPLETE_ROWS} 只，自动重拉一次")
-        rows, core = run_attempt(100)
+              f"{MIN_COMPLETE_ROWS} 只，退避 6 秒后自动重拉一次并与首拉合并")
+        time.sleep(6)  # 限流修复：重拉前退避，不立即再打一轮
+        rows2, core = run_attempt(100)
+        # 两拉取并集（重拉行优先）：首拉已拿到的行不因重拉更差而丢失
+        merged = {r.get("code", ""): r for r in rows}
+        merged.update({r.get("code", ""): r for r in rows2})
+        rows = [merged[c] for c in sorted(merged) if c]
+        core["total_rows"] = len(rows)
         attempts.append({"attempt": 2, "rows": len(rows),
                          "elapsed_sec": core["elapsed_sec"]})
 

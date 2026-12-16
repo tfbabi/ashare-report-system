@@ -16,6 +16,7 @@
 - `verify_archive.py` 主档完整性扫描 + 活源抽查
 - `data_keeper.py` / `local_store.py` / `safe_store.py` 本地数据维护
 - `fetch_gateway.py` 取数网关（限流/重试收口）
+- `sina_pull_lock.py` 新浪全市场拉取互斥锁（竞价/节拍器/滚动自拉排队，不叠加打源）
 
 ## auction/ 竞价链
 

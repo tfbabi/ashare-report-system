@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(WS, "quant-tools"))
 from market_data import concept_label  # noqa: E402  题材概念列共用口径（2026-12-08 用户定）
 SNAP_DIR = os.path.join(WS, "market-data/snapshots")
 HIDDEN = os.path.join(WS, "goals/goal/hidden_files")
-YOUZI = os.path.join(WS, "discipline-line")
+DISCIPLINE_DIR = os.path.join(WS, "discipline-line")
 STATE_PATH = os.path.expanduser("~/hooks/state/vwap-reclaim.json")
 TIER_RANK = {"观察": 1, "超预期": 2, "正式": 3}
 DRY = os.environ.get("HATCH_HOOK_DRY_RUN") == "1"
@@ -87,7 +87,7 @@ def load_pool(date):
         os.path.join(HIDDEN, f"四线八份-{date}-早间.md"),
         os.path.join(HIDDEN, f"四线八份-{date}-午间.md"),
         os.path.join(HIDDEN, f"尾盘选股-{date}-四线合并.md"),
-        os.path.join(YOUZI, f"盘中滚动-{date}.md"),
+        os.path.join(DISCIPLINE_DIR, f"盘中滚动-{date}.md"),
     ]:
         parse_md_pool(path, pool, name2code)
     # 竞价超预期（已发标记名单）

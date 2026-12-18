@@ -37,11 +37,11 @@ from ledger_local import close_map, parse_report  # noqa: E402
 
 WS = os.path.expanduser("~/workspace")
 HF = os.path.join(WS, "goals/goal/hidden_files")
-YOUZI = os.path.join(WS, "discipline-line")
+DISCIPLINE_DIR = os.path.join(WS, "discipline-line")
 LEDGER_PATH = os.path.join(HF, "picks-ledger.json")
 BREADTH = os.path.join(WS, "market-data/breadth_series.json")
 OPEN_CONFIRM = os.path.join(HF, "open-confirm-{}.md")
-ROLLING = os.path.join(YOUZI, "盘中滚动-{}.md")
+ROLLING = os.path.join(DISCIPLINE_DIR, "盘中滚动-{}.md")
 
 TYPES = ("竞价买点", "确认买点", "回踩买点", "无买点")
 
@@ -52,7 +52,7 @@ def trading_days():
 
 
 def find_source_file(basename):
-    for d in (HF, YOUZI):
+    for d in (HF, DISCIPLINE_DIR):
         p = os.path.join(d, basename)
         if os.path.exists(p):
             return p

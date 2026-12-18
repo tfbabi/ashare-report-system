@@ -18,7 +18,8 @@ surprise_finalize.py -- 《竞价超预期+深水低开》脚本直发管线
   -> 超预期平开/红开表 -> 超预期·探底回升表（2026-11-23 新增）
   -> 下一观察点 -> 大面逆势高开点名（2026-11-24 用户定放全文最后）
   （试验点名两桶 2026-11-23 定试验两周，2026-11-30 用户点名去掉，整段已删。）
-表格列集：名称｜题材｜概念｜涨幅（现价）｜竞价较昨日｜连涨天数｜一句理由（不带代码列）
+表格列集：名称｜题材｜涨幅（现价）｜竞价较昨日｜连涨天数｜量比｜股东｜一句理由（不带代码列；题材列＝「题材/概念」合并，2026-12-18 用户定；
+量比＝腾讯 f[49]、股东查本地股东池单位万，均 2026-12-18 用户定全报告加，取不到写未核）
 
 深水展示选取（脚本定版规则，透明可复算）：
   kit 深水草稿（强势热门 + 竞价<=-4% + 竞价跌停已剔 + 深水跌幅下限门 <-8% 剔除，2026-11-26 定）内展示 6 只
@@ -560,9 +561,34 @@ def load_zb_codes(rows, date):
     return out
 
 
+_LB_CACHE = {}
+
+
+def liangbi_of(codes):
+    """量比批量取数（腾讯 f[49]，缓存合并）；取不到的代码不在返回 dict，写未核。"""
+    want = [c for c in codes if c and c not in _LB_CACHE]
+    if want:
+        try:
+            sys.path.insert(0, os.path.join(HOME, "workspace/quant-tools"))
+            from intraday_buckets import fetch_liangbi
+            got = fetch_liangbi(want)
+        except Exception:
+            got = {}
+        for c in want:
+            _LB_CACHE[c] = got.get(c)
+    return _LB_CACHE
+
+
 def table(rows, reason_fn, zt_codes=frozenset(), zb_codes=frozenset()):
-    lines = ["| 名称 | 题材 | 概念 | 涨幅（现价） | 竞价较昨日 | 连涨天数 | 一句理由 |",
-             "|---|---|---|---|---|---|---|"]
+    lb_map = liangbi_of([r.get("code") for r in rows])
+    try:
+        sys.path.insert(0, os.path.join(HOME, "workspace/quant-tools"))
+        from market_data import holder_label, theme_label
+    except Exception:
+        holder_label = lambda _c: "未核"
+        theme_label = lambda t, c: t or c or "—"
+    lines = ["| 名称 | 题材 | 涨幅（现价） | 竞价较昨日 | 连涨天数 | 量比 | 股东 | 一句理由 |",
+             "|---|---|---|---|---|---|---|---|"]
     for i, r in enumerate(rows):
         if r.get("code") in zt_codes:
             streak = f"{r['streak']}（昨日涨停）"
@@ -571,9 +597,11 @@ def table(rows, reason_fn, zt_codes=frozenset(), zb_codes=frozenset()):
         else:
             streak = f"{r['streak']}"
         lines.append(
-            f"| {r['name']} | {r['theme']} | {r['concepts']} | "
+            f"| {r['name']} | {theme_label(r['theme'], r['concepts'])} | "
             f"{fmt_pct(r['chg'])}（{fmt_price(r['price'])}） | {vr_text(r['vr'])} | "
-            f"{streak} | {reason_fn(r, i) if reason_fn is main_reason else reason_fn(r)} |")
+            f"{streak} | {f'{lb_map[r['code']]:.2f}' if lb_map.get(r.get('code')) else '未核'} | "
+            f"{holder_label(r.get('code'))} | "
+            f"{reason_fn(r, i) if reason_fn is main_reason else reason_fn(r)} |")
     return "\n".join(lines)
 
 

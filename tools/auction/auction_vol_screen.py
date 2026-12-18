@@ -273,7 +273,7 @@ def main():
     big = sorted([r for r in kept if r["amt_t"] >= 2_000_000], key=tier_key)
 
     def table(title, data):
-        _hdr = "| 题材 | 名称 | 代码 | 竞价涨幅 | 当前涨幅 | 竞价较昨日 | 竞价额 | 当前较昨日放量 | 图形形态 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"
+        _hdr = "| 题材 | 名称 | 代码 | 竞价涨幅 | 当前涨幅 | 竞价较昨日 | 竞价额 | 当前较昨日放量 | 图形形态 | 股东 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"  # 股东 2026-12-18 用户定：查本地股东池、单位万
         lines = [f"## {title}（{len(data)} 只）", "",
                  _hdr, "|" + "---|" * (len(_hdr.strip("|").split("|")))]
         for r in data:
@@ -287,9 +287,14 @@ def main():
             else:
                 vol_now = "未核"
             streak = f"{r['streak']}天" if r.get("streak") is not None else "未核"
+            try:
+                from market_data import holder_label as _hl
+                _holder = _hl(r['code'])
+            except Exception:
+                _holder = "未核"
             lines.append(f"| {r['theme']} | {r['name']} | {r['code']} | {r['chg']:+.2f}% "
                          f"| {r['now_chg']:+.2f}% "
-                         f"| 放量{r['ratio']:+.0f}% | {amt} | {vol_now} | {r['form']} | {r.get('vwap', '未核')} | {amt_now} | {r['mktcap_yi']:.1f}亿 | {streak} |")
+                         f"| 放量{r['ratio']:+.0f}% | {amt} | {vol_now} | {r['form']} | {_holder} | {r.get('vwap', '未核')} | {amt_now} | {r['mktcap_yi']:.1f}亿 | {streak} |")
         return lines
 
     _snap_p = SNAP_DIR / f"auction-snapshot-{date}.json"

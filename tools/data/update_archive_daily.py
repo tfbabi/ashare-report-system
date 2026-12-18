@@ -308,6 +308,13 @@ def main():
         log('logic cards ok')
     except Exception as e:
         log(f'logic cards failed: {e}')
+    # 股东池每日更新（2026-12-18 用户定：全市场落盘、变更才更；失败不阻断）
+    try:
+        import holder_pool
+        holder_pool.update()
+        log('holder pool ok')
+    except Exception as e:
+        log(f'holder pool failed: {e}')
     # 汇总行再打一次：keeper_status 的 detail 取 stdout 末尾数行，保证计数在看板上可见
     log(f"increment summary date={target} skip={info['skip']} pull={info['pull']} "
         f"missing={info['missing']} exdiv={info['exdiv']} broken={info['broken']} "

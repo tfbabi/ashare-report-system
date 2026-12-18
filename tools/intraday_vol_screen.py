@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""盘中放量筛选器（2026-11-06 一次性需求，样式对齐竞价放量筛选器）。
+"""盘中放量筛选器（2026-11-06 用户一次性需求，样式对齐竞价放量筛选器）。
 
 口径：时点（默认 11:00）今日累计成交额 ÷ 昨日全天成交额 = 当前较昨日放量。
-过滤（全部定）：
+过滤（全部用户定）：
   - 剔 ST／退市
   - 昨日全天成交额 < 1 亿的去除
-  - 当前较昨日放量 < +40% 的去除
+  - 当前较昨日放量 < +20% 的去除
   - 分时不在黄线上的去除：黄线＝分时均价＝今日累计成交额÷今日累计成交量
     （与现价同一批腾讯报价顺带取量，零新增请求）；现价 ≤ 均价的去除
   - 不在 5 日线上的去除：现价 ≤ MA5（MA5 含当日现价一根，与竞价筛选器
@@ -95,7 +95,25 @@ def tencent_quotes_all(symbols):
     return out
 
 
+QFQ_DIR = Path.home() / "workspace/market-data/qfq5y"
+
+
 def daily_closes(symbol):
+    # 本地前复权主档优先（2026-12-15 腾讯 K 线 WAF 501 全量未核后改）：
+    # 主档每晚增量到昨日收盘，MA5 口径（前4日收盘+现价）与腾讯 qfq 一致。
+    code = symbol[2:] if len(symbol) > 6 else symbol
+    p = QFQ_DIR / f"{code}.json"
+    if p.exists():
+        try:
+            rows = json.loads(p.read_text())
+            closes = [(r["date"], float(r["close"])) for r in rows[-60:]]
+            if len(closes) >= 10:
+                from datetime import date as _d, timedelta as _td
+                last = _d.fromisoformat(closes[-1][0])
+                if _d.today() - last <= _td(days=7):
+                    return closes
+        except Exception:
+            pass
     url = (f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
            f"?param={symbol},day,,,60,qfq")
     try:
@@ -147,7 +165,7 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--brief-out", default=None)
     ap.add_argument("--topn", type=int, default=10)
-    ap.add_argument("--min-vol-pct", type=float, default=40.0)
+    ap.add_argument("--min-vol-pct", type=float, default=20.0)
     ap.add_argument("--min-yday-yi", type=float, default=1.0)
     args = ap.parse_args()
     date = args.date
@@ -159,6 +177,11 @@ def main():
 
     symbols = [r["symbol"] for r in rows if r.get("symbol")]
     quotes = tencent_quotes_all(symbols)
+    # 现价拉取时刻（报告头快照戳用）；2026-11-27 修：钉死 Asia/Shanghai，
+    # 不随运行环境 TZ 漂移（本机 UTC 环境下旧版会打出 UTC 时间）。
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _ZI
+    quote_stamp = _dt.now(_ZI("Asia/Shanghai")).strftime("%H:%M:%S")
     themes = theme_map()
 
     cand, n_yday_ok, n_vol_ok, n_vwap_ok = [], 0, 0, 0
@@ -172,6 +195,8 @@ def main():
         name = q["name"]
         if "ST" in name or "退" in name:
             continue
+        if (q.get("mktcap_yi") or 0) >= 3000:
+            continue  # 权重股剔除（2026-11-23 用户定，与竞价筛选器同口径）
         yday_yi = float(r.get("amount_yi") or 0)
         if yday_yi < args.min_yday_yi:
             continue
@@ -220,22 +245,28 @@ def main():
     kept.sort(key=lambda x: -x["ratio"])
 
     header = [f"# 成交放量筛选器名单 {date} {args.label}", "",
-              f"口径：{args.label} 时点今日累计成交额÷昨日全天成交额，放量≥+{args.min_vol_pct:.0f}%；"
+              f"> 行情快照：{quote_stamp} 拉取（拉取时点现价）", "",
+              f"口径：拉取时点今日累计成交额÷昨日全天成交额，放量≥+{args.min_vol_pct:.0f}%；"
               f"昨日成交额≥{args.min_yday_yi:.0f}亿（基线日 {base_date}，全市场表 {used_date} 期）；"
-              f"只剔ST；现价须在分时黄线（均价）上、且站上5日线。"
+              f"剔ST＋总市值≥3000亿权重股；现价须在分时黄线（均价）上、且站上5日线。"
               f"漏斗：昨日额达标 {n_yday_ok} 只 → 放量达标 {n_vol_ok} 只 → 黄线上 {n_vwap_ok} 只 "
               f"→ 站上5日线 {len(kept)} 只（K线未核剔除 {unverified} 只）。"
               f"表内默认按当前较昨日放量降序；黄均线＝现价较分时均价幅度。", ""]
 
     def table(data):
-        _hdr = "| 题材 | 名称 | 代码 | 开盘涨幅 | 当前涨幅 | 当前较昨日放量 | 图形形态 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"
+        _hdr = "| 题材 | 名称 | 代码 | 开盘涨幅 | 当前涨幅 | 当前较昨日放量 | 图形形态 | 股东 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"  # 股东 2026-12-18 用户定：查本地股东池、单位万
         lines = [_hdr, "|" + "---|" * (len(_hdr.strip("|").split("|")))]
         for c in data:
             streak = f"{c['streak']}天" if c.get("streak") is not None else "未核"
             open_s = f"{c['open_chg']:+.2f}%" if c.get('open_chg') is not None else "未核"
+            try:
+                from market_data import holder_label as _hl
+                _holder = _hl(c['code'])
+            except Exception:
+                _holder = "未核"
             lines.append(f"| {c['theme']} | {c['name']} | {c['code']} | {open_s} | {c['chg']:+.2f}% "
                          f"| 放量{c['ratio']:+.0f}% "
-                         f"| {c['form']} | {c['vwap_dist']:+.2f}% "
+                         f"| {c['form']} | {_holder} | {c['vwap_dist']:+.2f}% "
                          f"| {fmt_amt(c['amt_now'])} | {c['mktcap_yi']:.1f}亿 | {streak} |")
         return lines
 

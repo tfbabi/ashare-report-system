@@ -2,7 +2,12 @@
 # -*- coding: utf-8 -*-
 """买点型选股（偏好形态·形态买点三型）——按快照时点逐份出名单，只列当时能买的。
 突破型：上影池冲过上影高点；承接型：上影后两日内高开横住守黄线；
-低吸型：对量＋近10日上行趋势，早盘下杀不破近5日低（深度上限 -8%，跌幅超过 -8% 不考虑）。
+低吸型：对量＋近10日上行趋势，早盘下杀不破近5日低（深度上限 -8%，跌幅超过 -8% 不考虑）；
+下杀收回进正式须过量能门（2026-12-18 用户拍板，三条满足至少两条）：①收回时点量比≥1.2
+（腾讯 f[49] 同时段口径）；②收回段成交量>下杀段成交量（快照序列累计量增量，低点拍为界）；
+③累计成交额≥昨日全天额×时段进度 pace（与突破型同表）。过不了门只出提示行、注明量能未跟上，
+后续拍量能补齐可升级正式。排序权重同日调整：承接型最前（回测三型唯一双正）、突破型压后
+（次日胜率 34%/−2.10%，追高型下压）。
 用法：snapshot_picks.py [日期] [--send] [--auto] [--live]
 --live：钩子模式（2026-11-27 用户定「落一个快照就发」）——节拍器每落一拍新快照，
   就对该拍逐只判定；状态跨拍持久化（fired 锁、T2 下杀不破→收回升级）。
@@ -33,12 +38,86 @@ def step_up(bars):
         return sum(amt[-4:]) / 4 >= 1.6 * (sum(amt[:4]) / 4)
     return sum(amt[-5:]) / 5 >= 1.6 * (sum(amt[-10:-5]) / 5)
 
+
+def _enrich_amt_yday(universe, date):
+    """给对量面补昨日全天额（亿，量能门③用）；已有则跳过。"""
+    if all(v.get("amt_yday") for v in universe.values()):
+        return
+    try:
+        import market_data as _md
+        _am = _md.prev_amount_map(date)
+    except Exception:
+        _am = {}
+    for c, v in universe.items():
+        v.setdefault("amt_yday", _am.get(c) or 0)
+
+def pace_of(hhmm):
+    """时段进度系数（与突破型放量门同表，2026-12-07 定）：累计额须达昨额×pace。"""
+    return 0.35 if hhmm <= "09:40" else 0.5 if hhmm <= "10:30" else 0.65 if hhmm <= "11:30" else 0.8 if hhmm <= "14:00" else 0.9
+
+def vol_gate(series, r, pre, hhmm, liangbi):
+    """下杀收回量能门（2026-12-18 用户拍板）：三条满足至少两条才进正式。
+    series＝本票当日快照序列 [(hhmm, lo, vol, price)]（含当前拍，累计量口径）；
+    ②收回段量>下杀段量：下杀起点取低点拍之前现价最高的拍（下杀前高点），
+    低点拍累计量减起点拍累计量＝下杀段量，当前拍累计量减低点拍累计量＝
+    收回段量（快照粒度 3–5 分钟一拍，各界取最接近的拍，属近似口径；
+    不从首拍算，避免把开盘量全记进下杀段）。
+    liangbi 为 None（历史重演取不到当日量比）时①按未满足计，须②③全过。
+    返回 (过门 bool, 明细串)。"""
+    items = []
+    ok1 = liangbi is not None and liangbi >= 1.2
+    items.append(f"量比{liangbi:.2f}" + ("✓" if ok1 else "✗") if liangbi is not None else "量比未核✗")
+    ok2 = False
+    if series and len(series) >= 2:
+        low_i = min(range(len(series)), key=lambda i: series[i][1])
+        start_i = max(range(low_i + 1),
+                      key=lambda i: series[i][3] if len(series[i]) > 3 else 0)
+        down_vol = series[low_i][2] - series[start_i][2]
+        up_vol = series[-1][2] - series[low_i][2]
+        ok2 = up_vol > down_vol and up_vol > 0
+        items.append(f"收回段量{up_vol/1e4:.0f}万股{'>' if ok2 else '≤'}下杀段{down_vol/1e4:.0f}万股" + ("✓" if ok2 else "✗"))
+    else:
+        items.append("段量无序列✗")
+    pace = pace_of(hhmm)
+    amt_yday = pre.get("amt_yday") or 0
+    ok3 = amt_yday > 0 and r.get("amt", 0) >= amt_yday * pace
+    items.append(f"累计额{r.get('amt',0):.2f}亿{'≥' if ok3 else '<'}昨额{amt_yday:.2f}亿×{pace}" + ("✓" if ok3 else "✗"))
+    passed = sum([ok1, ok2, ok3]) >= 2
+    return passed, "量能门" + ("过" if passed else "未过") + "（" + "；".join(items) + "）"
+
+def fetch_liangbi(codes):
+    """批量拉腾讯实时报价量比 f[49]（仅当日实盘用；历史重演不调用）。"""
+    def sym(c):
+        return ("bj" + c) if c.startswith("92") else ("sh" + c) if c.startswith(("60", "68")) else ("sz" + c)
+    out = {}
+    codes = list(codes)
+    for i in range(0, len(codes), 100):
+        batch = codes[i:i + 100]
+        try:
+            raw = subprocess.run(["curl", "-s", "-m", "20",
+                                  "https://qt.gtimg.cn/q=" + ",".join(sym(c) for c in batch)],
+                                 capture_output=True).stdout
+            for line in raw.decode("gbk", errors="replace").splitlines():
+                if "=" not in line or '"' not in line:
+                    continue
+                f = line.split('"')[1].split("~")
+                code = line.split("=")[0].replace("v_", "").strip()[2:]
+                try:
+                    if len(f) > 49 and f[49]:
+                        out[code] = float(f[49])
+                except ValueError:
+                    pass
+        except Exception:
+            pass
+    return out
+
 def build_faces(date):
     """上影池＋对量面，按日缓存（池只用 <date 的日K，当日恒定）。"""
     cache = os.path.expanduser(f"~/hooks/state/snapshot-picks-faces-{date}.json")
     if os.path.exists(cache):
         try:
             d = json.load(open(cache))
+            _enrich_amt_yday(d["universe"], date)
             return d["pool"], d["universe"]
         except Exception:
             pass
@@ -85,6 +164,8 @@ def build_faces(date):
     _am = _md.prev_amount_map(date)
     pool = {c: v for c, v in pool.items() if (_am.get(c) or 0) >= 0.8}
     universe = {c: v for c, v in universe.items() if (_am.get(c) or 0) >= 0.8}
+    for _c, _v in universe.items():
+        _v["amt_yday"] = _am.get(_c) or 0
     try:
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         json.dump({"pool": pool, "universe": universe}, open(cache, "w"))
@@ -106,10 +187,10 @@ def load_rows(p):
         rows[r["code"]] = {"code": r["code"], "name": r.get("name", ""), "price": price, "prev": prev,
                            "pct": (price / prev - 1) * 100, "hi": hi, "lo": lo,
                            "lopct": (lo / prev - 1) * 100,
-                           "vwap": amt / vol if vol else 0, "open": opn, "amt": amt / 1e8}
+                           "vwap": amt / vol if vol else 0, "open": opn, "amt": amt / 1e8, "vol": vol}
     return rows
 
-def eval_snapshot(rows, pool, universe, fired, t2_state, hhmm):
+def eval_snapshot(rows, pool, universe, fired, t2_state, hhmm, vol_series=None, liangbi_map=None):
     """对一拍快照逐只判定三型；fired/t2_state 就地更新，返回 hits。"""
     hits = []
     for code, pre in pool.items():
@@ -118,7 +199,7 @@ def eval_snapshot(rows, pool, universe, fired, t2_state, hhmm):
         lim = limit_pct(code); sealed = r["pct"] >= lim * 0.98
         # 突破型加门（2026-12-07 用户定）：当日涨幅≥+2% 且放量（今日累计额≥近5日均额×时段系数）
         # 才触发——旧口径只判站上旧上影高点，跌着的票也报「突破」。
-        pace = 0.35 if hhmm <= "09:40" else 0.5 if hhmm <= "10:30" else 0.65 if hhmm <= "11:30" else 0.8 if hhmm <= "14:00" else 0.9
+        pace = pace_of(hhmm)
         if ("T1", code) not in fired and r["price"] >= pre["trig"] * 1.01 \
                 and r["vwap"] and r["price"] >= r["vwap"] \
                 and r["pct"] >= 2.0 and pre.get("amt5") and r.get("amt", 0) >= pre["amt5"] * pace:
@@ -130,6 +211,11 @@ def eval_snapshot(rows, pool, universe, fired, t2_state, hhmm):
                 and r["pct"] >= 0 and r["vwap"] and r["price"] >= r["vwap"] * 0.995 and r["hi"] < pre["trig"]:
             fired.add(("T3", code))
             hits.append((r["name"], r, "承接型", f"高开横住守黄线，触发位 {pre['trig']:.2f}"))
+    if vol_series is not None:
+        for code in universe:
+            r0 = rows.get(code)
+            if r0:
+                vol_series.setdefault(code, []).append((hhmm, r0["lo"], r0.get("vol", 0), r0["price"]))
     if hhmm <= "11:33":
         for code, pre in universe.items():
             r = rows.get(code)
@@ -140,10 +226,20 @@ def eval_snapshot(rows, pool, universe, fired, t2_state, hhmm):
             if state == "收回": continue
             if not (-8.0 < r["lopct"] <= -2.0 and r["lo"] >= pre["low5"] * 0.99): continue
             if r["pct"] >= r["lopct"] + 2.5:
-                t2_state[code] = "收回"
+                # 量能门（2026-12-18 用户拍板）：过门才进正式；未过只出提示行，
+                # 状态记「收回未过门」，后续拍量能补齐可再判升级正式。
+                passed, gate_note = vol_gate(
+                    (vol_series or {}).get(code), r, pre, hhmm,
+                    (liangbi_map or {}).get(code))
                 note = ("下杀后收回确认（由下杀不破升级）" if state == "不破"
                         else f"日内低 {r['lo']:.2f}（{r['lopct']:.1f}%）未破近5日低、已收回")
-                hits.append((r["name"], r, "低吸型·下杀收回", note))
+                if passed:
+                    t2_state[code] = "收回"
+                    hits.append((r["name"], r, "低吸型·下杀收回", note + "；" + gate_note))
+                elif state != "收回未过门":
+                    t2_state[code] = "收回未过门"
+                    hits.append((r["name"], r, "低吸型·下杀收回（提示）",
+                                 note + "；量能未跟上，不进正式、只提示；" + gate_note))
             elif state is None and r["pct"] <= r["lopct"] + 1.5:
                 t2_state[code] = "不破"
                 hits.append((r["name"], r, "低吸型·下杀不破", f"日内低 {r['lo']:.2f}（{r['lopct']:.1f}%）未破近5日低"))
@@ -151,7 +247,16 @@ def eval_snapshot(rows, pool, universe, fired, t2_state, hhmm):
 
 def hits_table(hits):
     lines = ["| 名称 | 题材概念 | 涨幅（现价） | 买点类型 | 关键位 |", "|---|---|---|---|---|"]
-    for nm, r, kind, key in sorted(hits, key=lambda x: (0 if x[2].startswith("低吸型·下杀收回") else 1, -x[1]["pct"])):
+    # 排序权重（2026-12-18 用户拍板）：承接型最前（回测唯一双正），
+    # 下杀收回（过量能门）次之，下杀不破再次，突破型压后（追高型下压），
+    # 量能未过门提示行垫底。
+    def _rank(kind):
+        if kind == "承接型": return 0
+        if kind == "低吸型·下杀收回": return 1
+        if kind == "低吸型·下杀不破": return 2
+        if kind == "突破型": return 3
+        return 4
+    for nm, r, kind, key in sorted(hits, key=lambda x: (_rank(x[2]), -x[1]["pct"])):
         lines.append(f"| {nm} | {concept_label(code=r.get('code'), name=nm)} | {r['pct']:+.2f}%（{r['price']:.2f}） | {kind} | {key} |")
     return lines
 
@@ -170,8 +275,9 @@ def send_md(md_text, subject):
     print("send rc:", r.returncode, r.stdout.strip()[-140:], file=sys.stderr)
     return r.returncode in (0, 3)
 
-INTRO = ("形态买点三型：突破型＝站稳上影高点上方（超 1% 且在黄线之上，当日涨幅≥+2% 且放量，2026-12-07 加门）；承接型＝上影后两日内、高开横住守黄线不等突破；"
-         "低吸型＝对量＋近10日上行趋势中早盘下杀不破近5日低（或下杀后收回），下杀深度上限 −8%、盘中跌幅超过 −8% 一律不考虑。")
+INTRO = ("形态买点三型（排序按权重：承接型优先、突破型压后，2026-12-18 用户拍板）：承接型＝上影后两日内、高开横住守黄线不等突破；"
+         "低吸型＝对量＋近10日上行趋势中早盘下杀不破近5日低（或下杀后收回），下杀收回进正式须过量能门（量比≥1.2／收回段量>下杀段量／累计额达昨额时段进度，三条满足两条），未过门只提示；"
+         "突破型＝站稳上影高点上方（超 1% 且在黄线之上，当日涨幅≥+2% 且放量，2026-12-07 加门）。下杀深度上限 −8%、盘中跌幅超过 −8% 一律不考虑。")
 
 AGG_START = "09:45"  # 此刻起（含）改 20 分钟窗汇总，之前逐拍直发（2026-12-08 用户定）
 
@@ -258,12 +364,15 @@ def run(date, send):
     snaps = sorted(glob.glob(f"{WS}/market-data/snapshots/intraday-{date}-*.json"))
     fired, sections = set(), []
     t2_state = {}
+    vol_series = {}
+    is_today = date == datetime.datetime.now().strftime("%Y-%m-%d")
     for p in snaps:
         hh = p.split("-")[-1].replace(".json", "")
         hhmm = hh[:2] + ":" + hh[2:4]
         if hhmm >= "15:02": continue
         rows = load_rows(p)
-        hits = eval_snapshot(rows, pool, universe, fired, t2_state, hhmm)
+        lb = fetch_liangbi(universe.keys()) if is_today else None
+        hits = eval_snapshot(rows, pool, universe, fired, t2_state, hhmm, vol_series, lb)
         if hits:
             lines = [f"## {hhmm}（{len(hits)} 只）", ""] + hits_table(hits) + [""]
             sections.append((hhmm, len(hits), lines))
@@ -290,7 +399,7 @@ def live():
         try: st = json.load(open(LIVE_STATE))
         except Exception: st = {}
     if st.get("date") != date:
-        st = {"date": date, "armed": False, "processed": [], "fired": [], "t2": {}, "sent": [], "fails": {}}
+        st = {"date": date, "armed": False, "processed": [], "fired": [], "t2": {}, "sent": [], "fails": {}, "vol_series": {}}
     st.setdefault("fails", {})
     st.setdefault("pending", [])
     snaps = sorted(glob.glob(f"{WS}/market-data/snapshots/intraday-{date}-*.json"))
@@ -305,15 +414,17 @@ def live():
     pool, universe = build_faces(date)
     fired = set(tuple(x) for x in st["fired"])
     t2 = dict(st["t2"])
+    vol_series = {k: [tuple(x) for x in v] for k, v in (st.get("vol_series") or {}).items()}
     def save():
         st["fired"] = sorted(list(x) for x in fired)
         st["t2"] = t2
+        st["vol_series"] = vol_series
         os.makedirs(os.path.dirname(LIVE_STATE), exist_ok=True)
         json.dump(st, open(LIVE_STATE, "w"), ensure_ascii=False)
     if not st["armed"]:
         for hh, hhmm, p in todo:
             rows = load_rows(p)
-            eval_snapshot(rows, pool, universe, fired, t2, hhmm)
+            eval_snapshot(rows, pool, universe, fired, t2, hhmm, vol_series)
             st["processed"].append(hh)
         st["armed"] = True
         save()
@@ -338,9 +449,11 @@ def live():
     for hh, hhmm, p in todo:
         rows = load_rows(p)
         fired_before = set(fired); t2_before = dict(t2)
+        vs_before = {k: list(v) for k, v in vol_series.items()}
         if hhmm >= AGG_START:
             flush_windows(st, date, len(pool), len(universe), upto=hhmm)
-        hits = eval_snapshot(rows, pool, universe, fired, t2, hhmm)
+        hits = eval_snapshot(rows, pool, universe, fired, t2, hhmm, vol_series,
+                             fetch_liangbi(universe.keys()))
         if hhmm < AGG_START:
             if hits:
                 L = [f"# 买点型选股 · {date} {hhmm}", "",
@@ -362,7 +475,7 @@ def live():
                     st["sent"].append({"hhmm": hhmm, "n": len(hits)}); sent_n += 1
                     st["processed"].append(hh); st["fails"].pop(hh, None)
                 else:
-                    fired = fired_before; t2 = t2_before
+                    fired = fired_before; t2 = t2_before; vol_series = vs_before
                     st["fails"][hh] = st["fails"].get(hh, 0) + 1
                     if st["fails"][hh] >= 2: failed.append(hhmm)
             else:

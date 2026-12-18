@@ -9,7 +9,7 @@ auction_brief_skeleton.py v2 配套：执行体在骨架稿上删行/移行/填 
   1) 截取 <<<DRAFT>>> 之后的成稿部分（骨架头部速览/候选池不进成稿）；
   2) 硬校验（任一不过 exit 3，执行体回退手工组装）：
      - 残留 ⟦⟧ / 【核对 / 待填标记；
-     - 【staging-20261126·观察取消】段序与表头列集（正式 8 列含线别）；简版不再有观察表，
+     - 【staging-20261126·观察取消】段序与表头列集（正式 7 列含线别，题材/概念合并；旧 8 列兼容）；简版不再有观察表，
        填好稿若残留「## 观察」段直接忽略不校验、不输出；
      - 正式名单跨线零重合（正式表内同名只一行＝查重、线别合法）；
      - 每只正式理由含「买点：」与「不买：跌破」；
@@ -34,8 +34,12 @@ WS = os.path.expanduser("~/workspace")
 HF_DEFAULT = os.path.join(WS, "goals/goal/hidden_files")
 MD_DIR = os.path.join(WS, "market-data")
 LINES = ["柚子", "专家", "趋势_归因", "趋势_乌江", "ruobing核心"]  # 2026-12-08 起裸「趋势」线别非法、硬拦
-FORMAL_HEADER = ["名称", "题材", "概念", "涨幅（现价）", "竞价较昨日", "连涨天数", "线别", "一句理由"]
-WATCH_HEADER = ["名称", "题材", "概念", "涨幅（现价）", "竞价较昨日", "连涨天数", "线别", "一句理由"]
+FORMAL_HEADER = ["名称", "题材", "涨幅（现价）", "竞价较昨日", "连涨天数", "线别", "一句理由"]
+FORMAL_HEADER_OLD8 = ["名称", "题材", "概念", "涨幅（现价）", "竞价较昨日", "连涨天数", "线别", "一句理由"]  # 2026-12-18 题材/概念合并前旧填好稿兼容
+# 2026-12-18 用户定：成稿正式表加「量比」列（腾讯 f[49]，定稿时机械注入，
+# 骨架/填好稿仍 8 列不增执行体负担；竞价时点取不到写未核，不许旧口径兜底）
+OUT_HEADER = ["名称", "题材", "涨幅（现价）", "竞价较昨日", "连涨天数", "量比", "股东", "线别", "一句理由"]  # 股东 2026-12-18 定查本地池；题材/概念同日合并一列「题材/概念」（填好稿 7 列，旧 8 列定稿兼容合并）
+WATCH_HEADER = FORMAL_HEADER
 GMAIL_ACCOUNT = "811dc851190c455c8d3770411a262be4"
 CONVERT = [os.path.join(WS, "pdf-tools/venv/bin/python"),
            os.path.join(WS, "pdf-tools/md_to_html_email.py")]
@@ -182,21 +186,21 @@ class Resolver:
 
 
 def check_mech_cells(cells, rec, errors, tag):
-    """机械格对平：涨幅（现价）idx3、竞价较昨日 idx4、连涨 idx5。"""
-    m = re.match(r"^([+-]\d+\.\d+)%（([\d.]+)）$", cells[3])
+    """机械格对平（7 列合并版）：涨幅（现价）idx2、竞价较昨日 idx3、连涨 idx4。"""
+    m = re.match(r"^([+-]\d+\.\d+)%（([\d.]+)）$", cells[2])
     if not m:
-        errors.append(f"{tag}：涨幅（现价）格式不对「{cells[3]}」")
+        errors.append(f"{tag}：涨幅（现价）格式不对「{cells[2]}」")
     else:
         if abs(float(m.group(1)) - rec["chg"]) > 0.011 or abs(float(m.group(2)) - rec["price"]) > 0.011:
-            errors.append(f"{tag}：涨幅（现价）与字段表不符「{cells[3]}」≠ {rec['chg']:+.2f}%（{rec['price']:.2f}）")
+            errors.append(f"{tag}：涨幅（现价）与字段表不符「{cells[2]}」≠ {rec['chg']:+.2f}%（{rec['price']:.2f}）")
     want_vol = fmt_vol(rec.get("vr"))
-    if cells[4].replace("=", "") != want_vol.replace("=", ""):
-        errors.append(f"{tag}：竞价较昨日与字段表不符「{cells[4]}」≠「{want_vol}」")
+    if cells[3].replace("=", "") != want_vol.replace("=", ""):
+        errors.append(f"{tag}：竞价较昨日与字段表不符「{cells[3]}」≠「{want_vol}」")
     try:
-        if int(cells[5]) != int(rec["streak"]):
-            errors.append(f"{tag}：连涨天数与字段表不符「{cells[5]}」≠ {rec['streak']}")
+        if int(cells[4]) != int(rec["streak"]):
+            errors.append(f"{tag}：连涨天数与字段表不符「{cells[4]}」≠ {rec['streak']}")
     except Exception:
-        errors.append(f"{tag}：连涨天数格式不对「{cells[5]}」")
+        errors.append(f"{tag}：连涨天数格式不对「{cells[4]}」")
 
 
 def main():
@@ -257,14 +261,22 @@ def main():
     f_header, f_rows = parse_tables_in(secs["四线正式名单"])
     formal = []
     if f_header is not None:
-        if f_header != FORMAL_HEADER:
+        if f_header not in (FORMAL_HEADER, FORMAL_HEADER_OLD8):
             errors.append(f"正式表头列集不对：{f_header}")
         seen = {}
         for cells in f_rows:
-            if len(cells) != 8:
+            if f_header == FORMAL_HEADER_OLD8 and len(cells) == 8:
+                # 旧 8 列填好稿：题材/概念先合并成 7 列再走现行校验
+                try:
+                    sys.path.insert(0, os.path.join(WS, "quant-tools"))
+                    from market_data import theme_label as _tl
+                except Exception:
+                    _tl = lambda t, c: t or c or "—"
+                cells = [cells[0], _tl(cells[1], cells[2])] + cells[3:]
+            if len(cells) != 7:
                 errors.append(f"正式行列数不对：{cells[0] if cells else '?'}")
                 continue
-            name, line, reason = cells[0], cells[6], cells[7]
+            name, line, reason = cells[0], cells[5], cells[6]
             tag = f"正式·{name}"
             if name in seen:
                 errors.append(f"{tag}：正式名单同名重复（跨线零重合不过）")
@@ -303,7 +315,7 @@ def main():
         return 3
 
     # ---- 组装成稿 ----
-    n_buy = sum(1 for c, _r in formal if "买点：" in c[7])
+    n_buy = sum(1 for c, _r in formal if "买点：" in c[6])
     self_check = (f"自检：正式名单跨线重合 0 只（目标 0）；"
                   f"「买点：」{n_buy}/{len(formal)} 只齐全。")
     _snap_p = os.path.join(d, f"auction-snapshot-{date}.json")
@@ -318,10 +330,22 @@ def main():
            "## 一句话结论", "", conclusion, "",
            "## 四线正式名单", ""]
     if formal:
-        out.append("| " + " | ".join(FORMAL_HEADER) + " |")
-        out.append("|" + "---|" * 8)
-        for cells, _r in formal:
-            out.append("| " + " | ".join(cells) + " |")
+        try:
+            sys.path.insert(0, os.path.join(WS, "quant-tools"))
+            from intraday_buckets import fetch_liangbi
+            _lb = fetch_liangbi([rec["code"] for _c, rec in formal])
+        except Exception:
+            _lb = {}
+        try:
+            from market_data import holder_label
+        except Exception:
+            holder_label = lambda _c: "未核"
+        out.append("| " + " | ".join(OUT_HEADER) + " |")
+        out.append("|" + "---|" * len(OUT_HEADER))
+        for cells, rec in formal:
+            lb = _lb.get(rec["code"])
+            lb_s = f"{lb:.2f}" if lb else "未核"
+            out.append("| " + " | ".join(cells[:5] + [lb_s, holder_label(rec["code"])] + cells[5:]) + " |")
     else:
         out.append("无")
     out.append("")

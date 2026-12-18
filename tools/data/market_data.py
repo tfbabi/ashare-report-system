@@ -471,3 +471,54 @@ def concept_label(code=None, name=None):
         if ind:
             return ind
     return '—'
+
+
+_holder_pool_cache = None
+
+
+def _load_holder_pool():
+    global _holder_pool_cache
+    if _holder_pool_cache is None:
+        try:
+            with open(os.path.join(ROOT, 'holder_pool.json'), encoding='utf-8') as f:
+                _holder_pool_cache = (json.load(f) or {}).get('stocks', {})
+        except Exception:
+            _holder_pool_cache = {}
+    return _holder_pool_cache
+
+
+def holder_label(code):
+    """股东一列（2026-12-18 用户定版）：查本地股东池 holder_pool.json
+    （每晚 update_archive_daily 尾部更新），格式「8.75万（-6.87%）」——
+    户数单位万两位小数＋括号内环比带符号两位小数；ratio 缺失只写户数；
+    池内无此票或户数缺失写「未核」。"""
+    if not code:
+        return '未核'
+    rec = _load_holder_pool().get(str(code).zfill(6)) or {}
+    num = rec.get('holder_num')
+    if num is None:
+        return '未核'
+    try:
+        label = f"{float(num) / 10000:.2f}万"
+    except (TypeError, ValueError):
+        return '未核'
+    ratio = rec.get('ratio')
+    if ratio is not None:
+        try:
+            label += f"（{float(ratio):+.2f}%）"
+        except (TypeError, ValueError):
+            pass
+    return label
+
+
+def theme_label(theme, concept):
+    """题材一列（2026-12-18 用户定题材/概念两列合并）：单元格「题材/概念」
+    如「智能座舱/操作系统」；两者相同或概念缺失（空/—）只写题材，
+    题材缺失只写概念，都缺失写「—」。"""
+    t = str(theme or '').strip()
+    c = str(concept or '').strip()
+    if c in ('', '—', '-'):
+        return t or '—'
+    if t in ('', '—', '-') or t == c:
+        return c
+    return f"{t}/{c}"

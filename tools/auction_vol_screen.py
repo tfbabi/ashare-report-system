@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""竞价放量筛选器（2026-11-03 定版口径）。
+"""竞价放量筛选器（2026-11-03 用户定版口径）。
 
 读竞价任务 09:25 已落盘的全市场快照（当日＋最近一个基线日），本地算竞价
-较昨日放量比例，按两档口径筛选，全程不重新抓全市场：
+较昨日放量比例，按两档口径筛选，全程不重新抓全市场。基线带总量校验
+（合计须落今日 0.5~2 倍）且个股基线额按总量比校准（2026-11-30 用户定，
+与竞价快报放量段同法；当日曾因 2026-11-27 残缺基线把基础池撑到 1715 只）：
   基础池：放量 >250%，只剔 ST
   小额档：竞价额 50万~200万、竞价涨幅 0%~+4.5%、放量 >500%
   大额档：竞价额 >200万、竞价涨幅 0%~+2%、放量 400%~1000%
@@ -10,7 +12,7 @@
 入选后只对名单（约几十只）发一批腾讯报价：核名剔 ST（新浪快照名会剥
 ST 前缀，必须以腾讯名为准）、取现价算当前涨幅。题材取本地全市场表
 （东财行业二级）兜底。
-名单表（2026-11-04 改版）：题材｜名称｜代码｜竞价涨幅｜当前涨幅｜竞价较昨日｜
+名单表（2026-11-04 用户改版）：题材｜名称｜代码｜竞价涨幅｜当前涨幅｜竞价较昨日｜
 竞价额｜图形形态；名称、代码纯文本分列、无现价列，链接由共用转换器按定版
 规格挂（名称→hammerspoon 跳经典版，代码→东财网页）；
 「图形形态」列——用腾讯前复权日 K＋现价算 MA5/MA10（并发 ≤5）：
@@ -34,18 +36,26 @@ def load_snapshot(date):
     return {r["code"]: r for r in json.loads(p.read_text())}
 
 
-def latest_baseline(date):
+def latest_baseline(date, today_total=0.0):
     """最近一个「有效」基线日：竞价额过半非零才算数。2026-11-05 的快照被
     测试误覆盖、金额全置 0 作废（见该文件 SOURCE.txt），若拿它当基线放量
     比例全算不出、名单会空——故自动跳过作废快照，回退到上一个有效日
-    （口径行会如实打印基线日）。"""
+    （口径行会如实打印基线日）。
+    2026-11-30 加总量带校验：各日快照竞价额合计在约 69~213 亿间跳动（双源
+    口径不一致），基线合计须落在今日合计的 0.5~2 倍内，否则继续回退
+    （2026-11-27 仅 69 亿当基线曾把当日基础池撑到 1715 只）。返回
+    (基线日, {code: row}, 基线合计元)。"""
     files = sorted(SNAP_DIR.glob("auction-snapshot-*.json"))
     prev = [f for f in files if f.stem.replace("auction-snapshot-", "") < date]
     for f in reversed(prev):
         rows = json.loads(f.read_text())
         valid = sum(1 for r in rows if float(r.get("amount") or 0) > 0)
-        if rows and valid > len(rows) / 2:
-            return f.stem.replace("auction-snapshot-", ""), {r["code"]: r for r in rows}
+        if not rows or valid <= len(rows) / 2:
+            continue
+        tot = sum(float(r.get("amount") or 0) for r in rows)
+        if today_total and not (today_total * 0.5 <= tot <= today_total * 2):
+            continue
+        return f.stem.replace("auction-snapshot-", ""), {r["code"]: r for r in rows}, tot
     return None
 
 
@@ -68,9 +78,9 @@ def theme_map():
 def tencent_quotes(symbols):
     """100 只一批，返回 {code: (name, price, prev_close, amount_yuan, vol_hands, mktcap_yi)}。
     成交额取报价第 37 字段（万元）换算为元——今日累计成交额，与取价同一批
-    响应顺带拿到，不加请求（2026-11-05 加「当前成交额/当前较昨日放量」）。
+    响应顺带拿到，不加请求（2026-11-05 用户加「当前成交额/当前较昨日放量」）。
     成交量取第 6 字段（手），与成交额同响应顺带，用于算分时均价（黄均线，
-    2026-11-06 加列），同样不加请求。"""
+    2026-11-06 用户加列），同样不加请求。"""
     out = {}
     for i in range(0, len(symbols), 100):
         batch = symbols[i:i + 100]
@@ -129,7 +139,7 @@ def daily_closes(symbol):
 
 
 def form_info(symbol, price, today_str):
-    """图形形态＋连涨天数。形态列只写 5 日线位置与距离（2026-11-05 定：
+    """图形形态＋连涨天数。形态列只写 5 日线位置与距离（2026-11-05 用户定：
     形态好/一般这类评级陈述没用、去掉）；分档（好0/一般1/差2/未核3）只在内部
     排序用、不印文字。连涨天数＝截至今日（含现价）连续收涨天数。
     日 K 缺失返回 ("未核", 3, None)。"""
@@ -169,25 +179,46 @@ def main():
     if today is None:
         print(f"ERROR: 当日竞价快照缺失 auction-snapshot-{date}.json，竞价量无法补回", file=sys.stderr)
         sys.exit(2)
-    base = latest_baseline(date)
+    today_total = sum(float(r.get("amount") or 0) for r in today.values())
+    base = latest_baseline(date, today_total)
     if base is None:
         print("ERROR: 无基线日快照，算不出竞价较昨日", file=sys.stderr)
         sys.exit(2)
-    base_date, yday = base
+    base_date, yday, base_total = base
+    # 总量比校准（2026-11-30）：基线额按今日/基线竞价额合计之比缩放后再算
+    # 放量，消除双源金额的系统性尺度差（与竞价快报放量段同法）。
+    scale = (today_total / base_total) if base_total else 1.0
+
+    # 昨日成交额硬门（2026-12-02 用户定）：昨额＜8000万元不进基础池
+    # （机械名单与后续精选同源同收口）；数据走共享 helper（close 快照
+    # amount_yi），取不到按不达标。
+    sys.path.insert(0, str(Path.home() / "workspace/quant-tools"))
+    import market_data as _md
+    _pam = _md.prev_amount_map(date)
 
     rows = []
     for code, r in today.items():
         y = yday.get(code)
         if not y:
             continue
+        if (_pam.get(str(code).zfill(6)) or 0) < 0.8:
+            continue
         amt_t, amt_y = float(r.get("amount") or 0), float(y.get("amount") or 0)
         op, st = float(r.get("open") or 0), float(r.get("settlement") or 0)
         if amt_y <= 0 or op <= 0 or st <= 0:
             continue
-        ratio = (amt_t / amt_y - 1) * 100
+        ratio = (amt_t / (amt_y * scale) - 1) * 100
         if ratio <= 250:
             continue
-        rows.append({"code": code, "symbol": r["symbol"], "amt_t": amt_t,
+        # symbol 兜底（2026-11-10）：当日快照中东财/腾讯补拉行的 symbol 可能
+        # 为空（上游 name_map 取自 symbol 全空的全市场表），空 symbol 会让
+        # 后续腾讯报价整批取不到、过筛名单被静默丢光（今早 101 只过筛只
+        # 剩 5 只）——为空时按代码前缀现算，口径同 table_fields.symbol_of。
+        sym = r.get("symbol") or (
+            "bj" + code if code.startswith("92")
+            else "sh" + code if code.startswith(("60", "68"))
+            else "sz" + code)
+        rows.append({"code": code, "symbol": sym, "amt_t": amt_t,
                      "ratio": ratio, "chg": (op / st - 1) * 100})
 
     small = [r for r in rows if 500_000 <= r["amt_t"] < 2_000_000
@@ -197,6 +228,10 @@ def main():
     sel = small + big
 
     quotes = tencent_quotes([r["symbol"] for r in sel])
+    # 现价拉取时刻（报告头快照戳用）；2026-11-27 修：钉死 Asia/Shanghai
+    from datetime import datetime as _dtn
+    from zoneinfo import ZoneInfo as _ZIn
+    quote_stamp = _dtn.now(_ZIn("Asia/Shanghai")).strftime("%H:%M:%S")
     themes = theme_map()
     yday_amt = yesterday_amounts(date)
     kept = []
@@ -207,6 +242,8 @@ def main():
         name, price, prev, amt_now, vol_now, mktcap_yi = q
         if "ST" in name or "退" in name:
             continue
+        if mktcap_yi >= 3000:
+            continue  # 权重股剔除（2026-11-23 用户定：中国移动式超大市值不进筛选池）
         # 黄均线＝现价较分时均价幅度；均价＝今日累计成交额÷(成交量手×100)
         if amt_now > 0 and vol_now > 0 and price > 0:
             vwap = amt_now / (vol_now * 100)
@@ -229,14 +266,14 @@ def main():
         r["form"] = f
         r["tier"] = t
         r["streak"] = s
-    # 档内排序（2026-11-05 定）：形态好（绿）最前、形态一般次之、其余最后，组内按当前涨幅降序
+    # 档内排序（2026-11-05 用户定）：形态好（绿）最前、形态一般次之、其余最后，组内按当前涨幅降序
     def tier_key(x):
         return (x.get("tier", 3), -x["now_chg"])
     small = sorted([r for r in kept if r["amt_t"] < 2_000_000], key=tier_key)
     big = sorted([r for r in kept if r["amt_t"] >= 2_000_000], key=tier_key)
 
     def table(title, data):
-        _hdr = "| 题材 | 名称 | 代码 | 竞价涨幅 | 当前涨幅 | 竞价较昨日 | 竞价额 | 当前较昨日放量 | 图形形态 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"
+        _hdr = "| 题材 | 名称 | 代码 | 竞价涨幅 | 当前涨幅 | 竞价较昨日 | 竞价额 | 当前较昨日放量 | 图形形态 | 股东 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"  # 股东 2026-12-18 用户定：查本地股东池、单位万
         lines = [f"## {title}（{len(data)} 只）", "",
                  _hdr, "|" + "---|" * (len(_hdr.strip("|").split("|")))]
         for r in data:
@@ -244,25 +281,39 @@ def main():
             amt_now = f"{r['amt_now']/1e8:.2f}亿" if r.get("amt_now", 0) > 0 else "未核"
             if r.get("amt_now", 0) > 0 and r.get("amt_yday", 0) > 0:
                 vr = r["amt_now"] / r["amt_yday"] - 1
-                # 一律带符号写「放量±X%」（2026-11-05 定：缩量写法没有负号、
+                # 一律带符号写「放量±X%」（2026-11-05 用户定：缩量写法没有负号、
                 # 点击排序会把 -13% 误读成 +13%）
                 vol_now = f"放量{vr*100:+.0f}%"
             else:
                 vol_now = "未核"
             streak = f"{r['streak']}天" if r.get("streak") is not None else "未核"
+            try:
+                from market_data import holder_label as _hl
+                _holder = _hl(r['code'])
+            except Exception:
+                _holder = "未核"
             lines.append(f"| {r['theme']} | {r['name']} | {r['code']} | {r['chg']:+.2f}% "
                          f"| {r['now_chg']:+.2f}% "
-                         f"| 放量{r['ratio']:+.0f}% | {amt} | {vol_now} | {r['form']} | {r.get('vwap', '未核')} | {amt_now} | {r['mktcap_yi']:.1f}亿 | {streak} |")
+                         f"| 放量{r['ratio']:+.0f}% | {amt} | {vol_now} | {r['form']} | {_holder} | {r.get('vwap', '未核')} | {amt_now} | {r['mktcap_yi']:.1f}亿 | {streak} |")
         return lines
 
+    _snap_p = SNAP_DIR / f"auction-snapshot-{date}.json"
+    # 2026-11-27 修：落盘戳钉死 Asia/Shanghai 换算，不随运行环境 TZ 漂移
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _ZI
+    snap_stamp = (_dt.fromtimestamp(_snap_p.stat().st_mtime, _ZI("Asia/Shanghai")).strftime("%H:%M:%S")
+                  if _snap_p.exists() else "?")
+    calib = (f"基线日竞价额合计为今日的 {base_total / today_total:.0%}，个股放量已按总量比校准；"
+             if today_total and abs(scale - 1) > 0.1 else "")
     md = [f"# 竞价放量筛选器名单 {date}", "",
-          f"口径：基础池放量>250%只剔ST（基线日 {base_date}，基础池 {len(rows)} 只）；"
+          f"> 竞价快照：09:25 定格（落盘 {snap_stamp}）｜现价：{quote_stamp} 拉取", "",
+          f"口径：基础池放量>250%剔ST＋总市值≥3000亿权重股＋昨日成交额≥8000万（基线日 {base_date}，基础池 {len(rows)} 只）；"
           f"大额档 >200万/竞价0~+2/放量400%~1000%；小额档 50万~200万/竞价0~+4.5/放量>500%；"
           f"竞价额<50万不看。档内排序：形态好在前、组内按当前涨幅降序。"
           f"形态列只写5日线位置与距离；连涨天数为截至今日（含现价）连续收涨天数。"
           f"当前成交额为筛选时点今日累计成交额；当前较昨日放量＝今日累计÷昨日全天成交额"
           f"（昨日额取早间预备全市场表）。黄均线＝现价较分时均价（今日累计成交额÷累计成交量）幅度。"
-          f"现价与当前涨幅为筛选时刻行情。", ""]
+          f"现价与当前涨幅为筛选时刻行情。" + calib, ""]
     md += table("大额档", big) + [""] + table("小额档", small) + [""]
     text = "\n".join(md)
     if args.out:

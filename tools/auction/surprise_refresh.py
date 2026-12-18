@@ -401,14 +401,41 @@ def section_stats(rows):
     return txt
 
 
+_LB_CACHE = {}
+
+
+def liangbi_of(codes):
+    """量比批量取数（腾讯 f[49]，2026-12-18 用户定全报告加；取不到写未核）。"""
+    want = [c for c in codes if c and c not in _LB_CACHE]
+    if want:
+        try:
+            sys.path.insert(0, os.path.join(HOME, "workspace/quant-tools"))
+            from intraday_buckets import fetch_liangbi
+            got = fetch_liangbi(want)
+        except Exception:
+            got = {}
+        for c in want:
+            _LB_CACHE[c] = got.get(c)
+    return _LB_CACHE
+
+
 def table_md(rows):
-    lines = ["| 名称 | 题材 | 概念 | 涨幅（现价） | 竞价涨幅 | 较竞价 | 竞价较昨日 | 连涨天数 | 一句理由 |",
-             "|---|---|---|---|---|---|---|---|---|"]
+    lb_map = liangbi_of([r.get("code") for r in rows])
+    try:
+        sys.path.insert(0, os.path.join(HOME, "workspace/quant-tools"))
+        from market_data import holder_label, theme_label
+    except Exception:
+        holder_label = lambda _c: "未核"
+        theme_label = lambda t, c: t or c or "—"
+    lines = ["| 名称 | 题材 | 涨幅（现价） | 竞价涨幅 | 较竞价 | 竞价较昨日 | 连涨天数 | 量比 | 股东 | 一句理由 |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
+        lb = lb_map.get(r.get("code"))
         lines.append("| " + " | ".join([
-            r["name"], r["industry"], r["concept"], cur_cell(r),
+            r["name"], theme_label(r["industry"], r["concept"]), cur_cell(r),
             fmt_pct(r.get("auction_pct")), delta_cell(r),
-            r["auction_vs_yday"], r["streak"], r["reason"]]) + " |")
+            r["auction_vs_yday"], r["streak"],
+            f"{lb:.2f}" if lb else "未核", holder_label(r.get("code")), r["reason"]]) + " |")
     return "\n".join(lines)
 
 

@@ -649,6 +649,53 @@ def slim_floor_span(text):
         out.append(ln)
     return "\n".join(out)
 
+def deepwater_names(date):
+    """竞价深水段名单（2026-12-18 深水企稳升正式通道）：读当日
+    《竞价超预期+深水低开》报告（含刷新版）「## 深水低开」段表格首列名。
+    文件缺失返回空集（通道自动关闭、不报错）。"""
+    import glob as _glob
+    names = set()
+    pats = [os.path.join(WS, "goals/goal/hidden_files",
+                         f"竞价超预期+深水低开-{date}*.md")]
+    for path in sorted(_glob.glob(pats[0])):
+        try:
+            text = open(path, encoding="utf-8").read()
+        except Exception:
+            continue
+        on = False
+        for ln in text.split("\n"):
+            if ln.startswith("## 深水低开"):
+                on = True
+                continue
+            if on and ln.startswith("## "):
+                break
+            if on and ln.startswith("|"):
+                cells = [c.strip() for c in ln.strip("|").split("|")]
+                if cells and cells[0] and cells[0] not in ("名称",) \
+                        and not set(cells[0]) <= set("-: "):
+                    names.add(cells[0].replace("**", "").strip())
+    return names
+
+
+def upgrade_channel(name, snap, pool_entry, deep_set):
+    """升正式通道判定（2026-12-18 用户定）：深水段票企稳（站回黄线或
+    翻红）/观察池预写触发价已到 → 返回通道标注串，否则 None。
+    只解决「已提及排重」一道闸，其余硬闸照旧拦截。"""
+    price = snap.get("price") if snap else None
+    if pool_entry and pool_entry.get("trigger_price") and price:
+        trig = pool_entry["trigger_price"]
+        if price >= trig:
+            return f"观察池触发升正式（触发价 {trig:.2f} 已到，现价 {price:.2f}）"
+    if name in deep_set and snap:
+        vd = snap.get("vwap_dist")
+        pct = snap.get("pct")
+        if vd is not None and vd >= 0:
+            return f"深水企稳升正式（站回黄线 {vd:+.1f}%）"
+        if pct is not None and pct >= 0:
+            return f"深水企稳升正式（翻红 {pct:+.2f}%）"
+    return None
+
+
 def trigger_precheck(date, label, fields_by_name, static):
     """Watch-pool trigger precheck: pool entries (before this label) with a written
     trigger price; hit when current price >= trigger price. Current price from fields
@@ -689,7 +736,7 @@ def breadth_draft(parsed):
 NOTES_NOTE = ("走强名单由 finalize 机械生成（已提及池 x 本趟快照：涨幅扩大>=2点／创日内新高／"
               "预写触发价已到，三居一），判定员不再手写 notes 走强行；fills.notes 即使带了也会被忽略。"
               "本趟说明段已取消（2026-11-26 定），fills 不必再写 meta。"
-              "正式名单含今日已提及的票会被 finalize 对撞拦截报错（exit 3），不许硬塞正式名单。"
+              "正式名单含今日已提及的票会被 finalize 对撞拦截报错（exit 3），不许硬塞正式名单；""唯一例外是草稿卡标「升正式通道」的深水企稳/观察池触发票，裁决须带 upgrade:true 且 basis 写明企稳/触发事实。"
               "观察段已取消（2026-11-26 定版）：fills.watch 不再渲染）")
 
 
@@ -799,10 +846,35 @@ def main():
                       "yellow": "未核", "ma5": "未核", "streak": "未核",
                       "mktcap": "未核", "src": "ignition"}
         have_names.add(nm)
-    gated, soft_list, passed = [], [], []
+    # 升正式通道补面（2026-12-18）：深水段/观察池触发票常不在桶行里，
+    # 按快照原始行补进闸面（src=deepwater/watchpool），否则无草稿卡、
+    # merge 拦截，升正式只能回退手工。
+    deep_set = deepwater_names(date)
+    pool = (static or {}).get("pool") or {}
+    for nm in sorted(deep_set | {n for n, e in pool.items()
+                                 if e.get("trigger_price")}):
+        if nm in have_names:
+            continue
+        code = name2code.get(nm) or (pool.get(nm) or {}).get("code")
+        if not code or code in cand or code not in raw:
+            continue
+        q = raw[code]
+        cand[code] = {"name": nm, "code": code, "price": f"{q['price']:.2f}",
+                      "pct": f"{q['pct']:+.2f}%", "open_pct": "未核", "vol": "未核",
+                      "yellow": "未核", "ma5": "未核", "streak": "未核",
+                      "mktcap": "未核",
+                      "src": "deepwater" if nm in deep_set else "watchpool"}
+        have_names.add(nm)
+    gated, soft_list, passed, upgraded = [], [], [], []
     for code, r in cand.items():
         facts = archive_facts(code, _f(r.get("price")), date)
         zone, reasons, fstr = gate2(r, raw.get(code), facts, mentioned_set)
+        if zone == "ban" and reasons == ["已提及排重"]:
+            chan = upgrade_channel(r["name"], raw.get(code),
+                                   pool.get(r["name"]), deep_set)
+            if chan:
+                upgraded.append((r, chan, fstr, facts, raw.get(code)))
+                continue
         if zone == "ban":
             gated.append((r, reasons))
         elif zone == "ban_soft":
@@ -812,10 +884,15 @@ def main():
     trig_hits = 0
     gates_md = ["## 机械闸（2026-11-26 全脚本化：判定只面对过闸候选，禁止回原始文件自核）", "",
                 f"过闸候选 {len(passed)} 只｜拦下 {len(gated)} 只｜可翻案 {len(soft_list)} 只"
-                f"（已提及池 {len(mentioned_set)} 只）。",
+                f"｜升正式通道 {len(upgraded)} 只（已提及池 {len(mentioned_set)} 只）。",
                 "", "### 过闸候选（判定面，事实齐全）"]
     for r, fstr, _fc, _sn in sorted(passed, key=lambda x: -(_f(x[0].get("pct")) or -99)):
         gates_md.append(f"- {r['name']} {r['code']}｜{r['price']} {r['pct']}｜{fstr}")
+    if upgraded:
+        gates_md += ["", "### 升正式通道（深水企稳/观察池触发：已提及例外，"
+                     "裁决须 upgrade:true 且 basis 写明企稳/触发事实；其余硬闸已过）"]
+        gates_md += [f"- {r['name']} {r['code']}｜{r['price']} {r['pct']}｜{chan}｜{fs_}"
+                     for r, chan, fs_, _fc3, _sn3 in upgraded]
     gates_md += ["", "### 拦下·可翻案（连涨≥5天/涨幅闸：进正式须按闸因在理由里写明依据）"]
     gates_md += [f"- {r['name']} {r['code']}｜{'、'.join(rs_)}｜{fs_}"
                  for r, rs_, fs_, _fc2, _sn2 in soft_list] or ["无。"]
@@ -837,6 +914,14 @@ def main():
         if dc:
             drafts[r["name"]] = dc
             draft_lines.append(f"- {r['name']}（可翻案）｜{dc['buy']}｜{dc['horizon']}")
+    for r, chan, _fs, _fc, _sn in upgraded:
+        dc = draft_card(r, _fc, _sn, args.form, label)
+        if dc:
+            dc["upgrade"] = True
+            dc["channel"] = chan
+            drafts[r["name"]] = dc
+            draft_lines.append(f"- {r['name']}（{chan}，裁决须 upgrade:true）"
+                               f"｜{dc['buy']}｜{dc['horizon']}")
     gates_md += draft_lines + [""]
     try:
         with open(os.path.join(out_dir, f"rolling-drafts-{date}-{label}.json"),
@@ -888,7 +973,7 @@ def main():
     print(json.dumps({"ok": True, "skeleton": skel_path, "fields": fields_path,
                       "fields_n": len(parsed["fields"]),
                       "zt_n": len(parsed["zt_names"]),
-                      "pass_n": len(passed), "watch_n": len(soft_list),
+                      "pass_n": len(passed), "watch_n": len(soft_list), "upgrade_n": len(upgraded),
                       "gated_n": len(gated), "trig_hits": trig_hits,
                       "skeleton_bytes": os.path.getsize(skel_path)}, ensure_ascii=False))
     return 0

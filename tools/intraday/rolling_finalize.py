@@ -72,8 +72,8 @@ ACCOUNT = "811dc851190c455c8d3770411a262be4"
 TO = "you@example.com"
 FOOTER = "本名单为公开信息分析与观察清单，非买入指令。"
 LINES = rs.LINES
-FORMAL_H = ["名称", "题材", "概念", "开盘涨幅", "涨幅（现价）", "连涨天数",
-            "黄均线", "图形形态", "市值"]  # 量比列 2026-11-24 用户定去掉（数据仍供判定内部用）
+FORMAL_H = ["名称", "题材", "开盘涨幅", "涨幅（现价）", "连涨天数",
+            "黄均线", "量比", "股东", "市值"]  # 量比 2026-12-18 恢复替代图形形态；股东同日定：查本地股东池、单位万
 SIT_KEYS = ["定性", "关键数字", "钱往哪搬", "情绪", "下一观察点"]
 
 
@@ -154,7 +154,13 @@ def mech(r, form):
     else:
         streak = r["streak"]
         pct = f"{r['pct']}（{r['price']}）"
-    return [r["open_pct"], pct, streak, r["yellow"], r["ma5"], r["mktcap"]]
+    vol = str(r.get("vol") or "未核").replace("量比", "").strip() or "未核"
+    try:
+        from market_data import holder_label
+        holder = holder_label(r.get("code"))
+    except Exception:
+        holder = "未核"
+    return [r["open_pct"], pct, streak, r["yellow"], vol, holder, r["mktcap"]]
 
 
 def table(headers, rows, form):
@@ -168,13 +174,24 @@ def table(headers, rows, form):
 
 
 def formal_row(entry, r, form, tail_key):
-    return [f"**{entry['name']}**", entry["theme"], entry["concept"],
+    # 题材/概念 2026-12-18 用户定合并一列「题材/概念」（fills 仍分开填）
+    try:
+        from market_data import theme_label
+        theme = theme_label(entry["theme"], entry["concept"])
+    except Exception:
+        theme = entry["theme"]
+    return [f"**{entry['name']}**", theme,
             *mech(r, form), entry[tail_key], entry["reason"]]
 
 
 def watch_row_full(entry, r, form):
     # 线列放概念之后（2026-11-24 用户定，不再放首列）
-    return [f"**{entry['name']}**", entry["theme"], entry["concept"], entry["line"],
+    try:
+        from market_data import theme_label
+        theme = theme_label(entry["theme"], entry["concept"])
+    except Exception:
+        theme = entry["theme"]
+    return [f"**{entry['name']}**", theme, entry["line"],
             *mech(r, form), entry["trigger"], entry["reason"]]
 
 

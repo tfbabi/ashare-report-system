@@ -43,6 +43,11 @@ stdout 输出 JSON 计数；关键素材缺失 exit 2（执行体回退旧手工
 import argparse, json, os, re, sys
 
 WS = os.path.expanduser("~/workspace")
+sys.path.insert(0, os.path.join(WS, "quant-tools"))
+try:
+    from market_data import theme_label as _theme_label
+except Exception:
+    _theme_label = lambda t, c: t or c or "—"
 HF_DEFAULT = os.path.join(WS, "goals/goal/hidden_files")
 MD_DIR = os.path.join(WS, "market-data")
 LINES = ["柚子", "专家", "趋势_归因", "趋势_乌江", "ruobing核心"]  # 2026-12-08 用户定：趋势拆归因/乌江两判定员
@@ -651,10 +656,10 @@ def main():
             out.append(f"- 低吸位·{m['name']} {code}：竞价 {fmt_pct(m['chg'])}、昨 {dd['ychg']}、热度 {dd['heat']}")
     out.append("")
     out.append("## 候选池全表（定稿删除；晋级时整行复制到对应表后改标记）")
-    out.append("| 名称 | 代码 | 题材 | 概念 | 涨幅（现价） | 竞价较昨日 | 连涨 | 竞价额(亿) | 5日线(竞价口径) | 平台沿 | 旗标 |")
-    out.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    out.append("| 名称 | 代码 | 题材 | 涨幅（现价） | 竞价较昨日 | 连涨 | 竞价额(亿) | 5日线(竞价口径) | 平台沿 | 旗标 |")
+    out.append("|---|---|---|---|---|---|---|---|---|---|")
     for m in rest:
-        out.append(f"| {m['name']} | {m['code']} | {m['theme']} | {m['concept']} | "
+        out.append(f"| {m['name']} | {m['code']} | {_theme_label(m['theme'], m['concept'])} | "
                    f"{fmt_pct(m['chg'])}（{m['price']:.2f}） | {fmt_vol(m['vr'])} | {m['streak']} | "
                    f"{m['amt']:.2f} | {m['ma5_auc']:.2f} | {m['platform']:.2f} | {'；'.join(m['flags']) or '—'} |"
                    if m["ma5_auc"] and m["platform"] else
@@ -672,8 +677,8 @@ def main():
     out.append("## 四线正式名单")
     out.append("")
     if formal_draft:
-        out.append("| 名称 | 题材 | 概念 | 涨幅（现价） | 竞价较昨日 | 连涨天数 | 线别 | 一句理由 |")
-        out.append("|---|---|---|---|---|---|---|---|")
+        out.append("| 名称 | 题材 | 涨幅（现价） | 竞价较昨日 | 连涨天数 | 线别 | 一句理由 |")
+        out.append("|---|---|---|---|---|---|---|")
         for m in formal_draft:
             reason = "买点：⟦价位，条件⟧；不买：跌破 ⟦证伪线⟧。⟦理由：先方向位置、后形态强度，含三件套⟧"
             if m["flags"]:
@@ -681,7 +686,7 @@ def main():
             reason += gate_label(m) + f"【预裁：{m['pre_line']}·{m['pre_why']}】"
             _line_cell = ("⟦趋势_归因/趋势_乌江⟧" if m["pre_line"] == "趋势"
                           else m["pre_line"] if m["pre_line"] != "待主裁" else "⟦线别⟧")
-            out.append(f"| {m['name']} | {m['theme']} | {m['concept']} | "
+            out.append(f"| {m['name']} | {_theme_label(m['theme'], m['concept'])} | "
                        f"{fmt_pct(m['chg'])}（{m['price']:.2f}） | {fmt_vol(m['vr'])} | {m['streak']} | "
                        f"{_line_cell} | {reason} |")
     else:

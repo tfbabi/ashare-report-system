@@ -254,14 +254,19 @@ def main():
               f"表内默认按当前较昨日放量降序；黄均线＝现价较分时均价幅度。", ""]
 
     def table(data):
-        _hdr = "| 题材 | 名称 | 代码 | 开盘涨幅 | 当前涨幅 | 当前较昨日放量 | 图形形态 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"
+        _hdr = "| 题材 | 名称 | 代码 | 开盘涨幅 | 当前涨幅 | 当前较昨日放量 | 图形形态 | 股东 | 黄均线 | 当前成交额 | 市值 | 连涨天数 |"  # 股东 2026-12-18 用户定：查本地股东池、单位万
         lines = [_hdr, "|" + "---|" * (len(_hdr.strip("|").split("|")))]
         for c in data:
             streak = f"{c['streak']}天" if c.get("streak") is not None else "未核"
             open_s = f"{c['open_chg']:+.2f}%" if c.get('open_chg') is not None else "未核"
+            try:
+                from market_data import holder_label as _hl
+                _holder = _hl(c['code'])
+            except Exception:
+                _holder = "未核"
             lines.append(f"| {c['theme']} | {c['name']} | {c['code']} | {open_s} | {c['chg']:+.2f}% "
                          f"| 放量{c['ratio']:+.0f}% "
-                         f"| {c['form']} | {c['vwap_dist']:+.2f}% "
+                         f"| {c['form']} | {_holder} | {c['vwap_dist']:+.2f}% "
                          f"| {fmt_amt(c['amt_now'])} | {c['mktcap_yi']:.1f}亿 | {streak} |")
         return lines
 

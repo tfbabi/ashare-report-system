@@ -20,16 +20,16 @@
     （如当日同星科技 +10% 未触板）不在卡面，由多桶扫描负责，不在此列。
 - 题材归属（概念这一路，与 theme_cycle 台账同源）：
   * 个股概念标签＝concept_map.json 的 map[code]；
-  * **首选开盘啦涨停原因板块归因**：GetPlateInfo_w38 接口把每只涨停股
-    归到唯一板块（市场通行的涨停归因口径），板块名与个股概念标签
+  * **首选开盘啦涨停原因板块归类**：GetPlateInfo_w38 接口把每只涨停股
+    归到唯一板块（市场通行的涨停归类口径），板块名与个股概念标签
     归一化（去尾「概念」）对上者即主导题材（如闽发铝业：开盘啦归「光伏」
     →光伏概念，尽管其新能源车标签当日涨停家数更高）；
-  * 无开盘啦归因（接口失败/炸板股）时打分回退（v1.1，2026-11-09 首版抽验
+  * 无开盘啦归类（接口失败/炸板股）时打分回退（v1.1，2026-11-09 首版抽验
     修订）：具体题材优先于宽口径概念——先在「台账当日涨停家数 ≥3 且概念
     成分 ≤400 只」的具体题材标签里按涨停家数取首位（同分比成分更小者），
     无合格者再回到全部真实标签按涨停家数排序。修订动因：中国卫星被
     一带一路（成分 531、伞形政策标签）压过商业航天、信维通信被
-    机器人概念（成分 824 的宽口径标签）压过商业航天，均属归因失真；
+    机器人概念（成分 824 的宽口径标签）压过商业航天，均属归类失真；
   * 本轮明牌状态（2026-11-09 用户追加）：按台账该题材 cur_round 内
     （且不晚于卡生成日）的 daily 序列，首次出现单日涨停家数 ≥5 或
     龙头连板 ≥3 的一天记为本轮点火日；有点火日记
@@ -46,7 +46,7 @@
   同④的自算口径）可知则标注。
 - 涨停原因：开盘啦 GetPlateInfo_w38（apphwhq DailyLimitResumption，
   失败回退 apphis HisLimitResumption）StockList 行 s[17] 原文，取首个
-  分号前的短归因（过长截 60 字）；拉不到留空，不编造。
+  分号前的短归类（过长截 60 字）；拉不到留空，不编造。
 - 行业：涨停池 board（东财行业二级），缺失回退 base_info.industry。
 
 刷新：每晚 update_archive_daily.py 尾部（theme_cycle 之后）调用 main()
@@ -273,13 +273,13 @@ def main(date_str=None, check=False):
     def primary_theme(code):
         labels = cmap.get(code) or []
         real = [l for l in labels if is_theme_label(l)]
-        # 首选：开盘啦板块归因对上的概念标签
+        # 首选：开盘啦板块归类对上的概念标签
         plate = (kpl.get(code) or {}).get('plate') or ''
         if plate and real:
             hits = [l for l in real if norm(l) == norm(plate) or l == plate]
             if hits:
                 hits.sort(key=lambda l: -(ledger_today.get(l, {}).get('zt_count') or 0))
-                return hits[0], '开盘啦板块归因'
+                return hits[0], '开盘啦板块归类'
         cand = real or labels
         if not cand:
             return '', '无概念标签'
@@ -424,7 +424,7 @@ def main(date_str=None, check=False):
                        'high_marks': len(high), 'themes_top': len(top_themes),
                        'cards': len(cards)},
             'caliber': ('涨停=东财池收盘封板；炸板=收盘快照自算触板未封；'
-                        '题材首选开盘啦板块归因对概念标签、无则台账/概念打分'
+                        '题材首选开盘啦板块归类对概念标签、无则台账/概念打分'
                         '（非题材标签已过滤、具体题材优先于宽口径标签）；'
                         '身位按题材内连板/成交额排名；明牌状态按台账本轮'
                         '点火日（单日涨停≥5 或龙头≥3板首现日）判定'),

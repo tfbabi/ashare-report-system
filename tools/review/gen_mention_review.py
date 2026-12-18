@@ -246,7 +246,7 @@ def load_watch_reasons(reg_rows):
                     if r.get("first_tier") == "观察" and r.get("source_file")})
     for base in files:
         path = None
-        for d in (HF_DIR, os.path.join(WS, "youzi-ge")):
+        for d in (HF_DIR, os.path.join(WS, "discipline-line")):
             p = os.path.join(d, base)
             if os.path.exists(p):
                 path = p
@@ -489,7 +489,7 @@ def main():
     # 正式/观察两档）：按提及人分组，逐组分档给只数、胜率、平均、最大、
     # 最大负（提后变化口径，最大/最大负带股名）；档位以 tier_disp 为准，
     # 非正式/观察的行（注册表 first_tier 异常）行尾注「另有 X 只档位未定」
-    WHO_ORDER = ["柚子", "专家", "趋势", "趋势_归因", "趋势_乌江", "ruobing核心",
+    WHO_ORDER = ["纪律", "专家", "趋势", "趋势线A", "趋势线B", "核心线",
                  "竞价超预期·主体", "竞价超预期·探底", "竞价超预期",
                  "竞价深水低开", "竞价大面点名", "图形线", "开盘确认", "未分线"]
     def _tier_stats(tx):

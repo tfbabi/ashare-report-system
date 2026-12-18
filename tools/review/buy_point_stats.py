@@ -37,7 +37,7 @@ from ledger_local import close_map, parse_report  # noqa: E402
 
 WS = os.path.expanduser("~/workspace")
 HF = os.path.join(WS, "goals/goal/hidden_files")
-YOUZI = os.path.join(WS, "youzi-ge")
+YOUZI = os.path.join(WS, "discipline-line")
 LEDGER_PATH = os.path.join(HF, "picks-ledger.json")
 BREADTH = os.path.join(WS, "market-data/breadth_series.json")
 OPEN_CONFIRM = os.path.join(HF, "open-confirm-{}.md")

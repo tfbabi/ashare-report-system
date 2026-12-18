@@ -5,7 +5,7 @@
 执行体只写判断类 fills JSON，本脚本完成全部机械收尾：
   fills 校验 → 按名称从骨架字段表（rolling_skeleton 的 rolling-fields-*.json）取
   机械列组装成稿（字段表没有的票走 intraday_buckets.six_fields 同口径快照兜底）
-  → 写单趟 md（~/workspace/youzi-ge/盘中滚动-<日期>-<HHMM>.md）
+  → 写单趟 md（~/workspace/discipline-line/盘中滚动-<日期>-<HHMM>.md）
   → 追加当日合集（盘中滚动-<日期>.md，分趟小节与现行格式逐字一致，
     mention_collect 靠它切节收录）
   → 全版/增量/午盘跑 preflight_check.py --type rolling（选股版零复核跳过）
@@ -64,7 +64,7 @@ import send_guard
 
 WS = os.path.expanduser("~/workspace")
 PREP_DIR = os.path.join(WS, "market-data/rolling-prep")
-YZ_DIR = os.path.join(WS, "youzi-ge")
+YZ_DIR = os.path.join(WS, "discipline-line")
 CONVERTER = os.path.join(WS, "pdf-tools/venv/bin/python")
 CONVERTER_SCRIPT = os.path.join(WS, "pdf-tools/md_to_html_email.py")
 PREFLIGHT = os.path.join(WS, "pdf-tools/preflight_check.py")
@@ -572,7 +572,7 @@ def check_zero_overlap(fills, form):
 
     def claim(name, line_text):
         disp = str(name).replace("**", "").strip()
-        # 2026-11-25 修：线别按分隔符切词后精确匹配——「趋势」是「趋势_归因」的子串，旧子串匹配会把单线误判为并列
+        # 2026-11-25 修：线别按分隔符切词后精确匹配——「趋势」是「趋势线A」的子串，旧子串匹配会把单线误判为并列
         _t = str(line_text)
         for _sep in ("＋", "+", "/", "、", "，", ",", " "):
             _t = _t.replace(_sep, "\n")

@@ -12,10 +12,10 @@
   竞价超预期    09:30  交易日    hidden_files/auction-surprise-sent-<日期>.json
   竞价简版      09:33  交易日    send-log 主题含「集中竞价选股-<日期>（简版）」
   午间回测      12:15  交易日    market-data/mentions-<日期>-midday.json
-  滚动末趟      14:10  交易日    youzi-ge/盘中滚动-<日期>.md 存在且含 14:00 趟
+  滚动末趟      14:10  交易日    discipline-line/盘中滚动-<日期>.md 存在且含 14:00 趟
   尾盘          14:15  交易日    hidden_files/尾盘选股-<日期>-四线合并.md
   收盘回测      15:15  交易日    market-data/mentions-<日期>-close.json
-  晚间消息汇总  20:45  周日~四   youzi-ge/消息汇总-<日期>.md
+  晚间消息汇总  20:45  周日~四   discipline-line/消息汇总-<日期>.md
   记账          21:10  交易日    send-log 主题含「推荐记账与情绪周期 · <日期>」
 
 未纳入：订阅邮件——发送走 gmail 逐个单发、本地无已发标记（clash 的 meta.json
@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 WS = os.path.expanduser("~/workspace")
 HF = os.path.join(WS, "goals/goal/hidden_files")
 MD = os.path.join(WS, "market-data")
-YZ = os.path.join(WS, "youzi-ge")
+YZ = os.path.join(WS, "discipline-line")
 STATE_PATH = os.path.expanduser("~/hooks/state/delivery-watchdog.json")
 DRY_ENV = os.environ.get("HATCH_HOOK_DRY_RUN") == "1"
 GRACE_MIN = 5

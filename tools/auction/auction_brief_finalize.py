@@ -33,7 +33,7 @@ import argparse, json, os, re, subprocess, sys
 WS = os.path.expanduser("~/workspace")
 HF_DEFAULT = os.path.join(WS, "goals/goal/hidden_files")
 MD_DIR = os.path.join(WS, "market-data")
-LINES = ["柚子", "专家", "趋势_归因", "趋势_乌江", "ruobing核心"]  # 2026-12-08 起裸「趋势」线别非法、硬拦
+LINES = ["纪律", "专家", "趋势线A", "趋势线B", "核心线"]  # 2026-12-08 起裸「趋势」线别非法、硬拦
 FORMAL_HEADER = ["名称", "题材", "涨幅（现价）", "竞价较昨日", "连涨天数", "线别", "一句理由"]
 FORMAL_HEADER_OLD8 = ["名称", "题材", "概念", "涨幅（现价）", "竞价较昨日", "连涨天数", "线别", "一句理由"]  # 2026-12-18 题材/概念合并前旧填好稿兼容
 # 2026-12-18 用户定：成稿正式表加「量比」列（腾讯 f[49]，定稿时机械注入，

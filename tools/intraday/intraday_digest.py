@@ -13,7 +13,7 @@
 - 外围联动：Yahoo chart API（韩/日/台指数）+ 新浪 hf_ 期货（美股期货/A50），
   细节与陈旧值陷阱见 fetch_external 上方注释；外围失败不影响 A 股部分与退出码。
 
-产出：~/workspace/youzi-ge/盯盘摘要-最新.md（同时打印到 stdout）。
+产出：~/workspace/discipline-line/盯盘摘要-最新.md（同时打印到 stdout）。
 整体失败（快照拉不到可用数据）时：摘要文件首行写明失败原因，退出码非 0。
 无第三方依赖，仅标准库。
 """
@@ -31,7 +31,7 @@ CST = timezone(timedelta(hours=8))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
-OUT_PATH = os.path.join(HOME, "workspace/youzi-ge/盯盘摘要-最新.md")
+OUT_PATH = os.path.join(HOME, "workspace/discipline-line/盯盘摘要-最新.md")
 # 名单核对数据源＝当日合集 盘中滚动-<日期>.md（见 parse_watchlist，2026-11-17 改）
 SCREENER_DIR = os.path.join(HOME, "workspace/stock-screener")
 
@@ -936,10 +936,10 @@ def _file_code_map(text):
 
 def _cum_rolling_paths():
     """当日合集 盘中滚动-<日期>.md 候选路径（与 mention_collect 同序：
-    youzi-ge 优先，goals/goal/hidden_files 兜底）。"""
+    discipline-line 优先，goals/goal/hidden_files 兜底）。"""
     date = datetime.now(CST).strftime("%Y-%m-%d")
     return [
-        os.path.join(HOME, "workspace/youzi-ge", f"盘中滚动-{date}.md"),
+        os.path.join(HOME, "workspace/discipline-line", f"盘中滚动-{date}.md"),
         os.path.join(HOME, "workspace/goals/goal/hidden_files",
                      f"盘中滚动-{date}.md"),
     ]

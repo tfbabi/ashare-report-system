@@ -25,7 +25,7 @@ except Exception:
 
 WS = os.path.expanduser("~/workspace")
 PREP_DIR = os.path.join(WS, "market-data/rolling-prep")
-LINES = ["柚子", "专家", "趋势", "趋势_归因", "趋势_乌江", "ruobing核心"]  # 2026-11-24 用户定：趋势线按来源标 趋势_归因/趋势_乌江（与 auction_brief_finalize.py 同口径）
+LINES = ["纪律", "专家", "趋势", "趋势线A", "趋势线B", "核心线"]  # 2026-11-24 用户定：趋势线按来源标 趋势线A/趋势线B（与 auction_brief_finalize.py 同口径）
 FORMS = ("selection", "full", "increment", "midday")
 
 ROW_RE = re.compile(r"^- (.+?) (\d{6})｜(.+)$")

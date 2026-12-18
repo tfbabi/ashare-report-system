@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """11点多线正式名单重点提示（2026-12-15 用户定）：交易日 11:00 前，
 统计早间八份/集中竞价/滚动各趟正式名单，同一只票被 ≥2 条线
-（柚子/专家/趋势_归因/趋势_乌江/ruobing核心）正式提及的，
+（纪律/专家/趋势线A/趋势线B/核心线）正式提及的，
 重点提示一封邮件。纯脚本零 token；无多线票不发。"""
 import glob
 import json
@@ -20,7 +20,7 @@ from market_data import concept_label
 
 WS = os.path.expanduser("~/workspace")
 STATE = os.path.expanduser("~/hooks/state/multi-line-highlight.json")
-LINES = {"柚子", "专家", "趋势_归因", "趋势_乌江", "ruobing核心", "趋势"}
+LINES = {"纪律", "专家", "趋势线A", "趋势线B", "核心线", "趋势"}
 SESS_T = {"早间八份": "0730", "竞价超预期": "0926",
           "集中竞价": "0929", "午间八份": "1148"}
 

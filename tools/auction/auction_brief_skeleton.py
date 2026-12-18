@@ -11,14 +11,14 @@
 
 产物（均在 hidden_files）：
   1) auction-brief-skeleton-<日期>.md：头部＝填空说明＋线包索引＋五段候选速览（共同/
-     柚子/专家/趋势/ruobing核心）＋候选池全表（定稿时整段删除）；<<<DRAFT>>>
+     纪律/专家/趋势/核心线）＋候选池全表（定稿时整段删除）；<<<DRAFT>>>
      之后＝简版成稿骨架：段序同一句话结论→四线正式合并表（带线别列）→观察
      合并表→下一观察点，机械格全预填，判断格留 ⟦⟧ 标记，机械旗标以
      【核对：…】挂在理由格末尾。
   2) auction-brief-fields-<日期>.json：候选池逐只机械字段（finalize 硬校验
      与 muse-codes 生成用，口径与骨架同源）。
-  3) auction-judge-<线别>-<日期>.md：分线判定文件（线别 youzi/expert/trend/
-     ruobing），并行判定员专用摘录：共同头部（填空要点＋宽度/环境数字＋
+  3) auction-judge-<线别>-<日期>.md：分线判定文件（线别 discipline/expert/trend/
+     core），并行判定员专用摘录：共同头部（填空要点＋宽度/环境数字＋
      候选速览·共同段）＋本线包索引行＋本线速览段＋正式/观察合并草稿全表
      ＋候选池本线子集（按速览段提及的代码/名称过滤，未命中附全池防漏）。
      与主骨架同源摘录，主骨架逐字节不变；草稿理由格的统一样式占位串逐行
@@ -50,13 +50,13 @@ except Exception:
     _theme_label = lambda t, c: t or c or "—"
 HF_DEFAULT = os.path.join(WS, "goals/goal/hidden_files")
 MD_DIR = os.path.join(WS, "market-data")
-LINES = ["柚子", "专家", "趋势_归因", "趋势_乌江", "ruobing核心"]  # 2026-12-08 用户定：趋势拆归因/乌江两判定员
+LINES = ["纪律", "专家", "趋势线A", "趋势线B", "核心线"]  # 2026-12-08 用户定：趋势拆趋势交易者A/趋势B两判定员
 LINE_PACK_DIR = os.path.join(WS, "quant-tools", "line-packs")
-LINE_PACK_FILES = {"柚子": os.path.join(LINE_PACK_DIR, "youzi.md"),
+LINE_PACK_FILES = {"纪律": os.path.join(LINE_PACK_DIR, "discipline.md"),
                    "专家": os.path.join(LINE_PACK_DIR, "expert.md"),
-                   "趋势_归因": os.path.join(LINE_PACK_DIR, "trend.md"),
-                   "趋势_乌江": os.path.join(LINE_PACK_DIR, "trend-wujiang.md"),
-                   "ruobing核心": os.path.join(LINE_PACK_DIR, "ruobing.md")}
+                   "趋势线A": os.path.join(LINE_PACK_DIR, "trend.md"),
+                   "趋势线B": os.path.join(LINE_PACK_DIR, "trend-b.md"),
+                   "核心线": os.path.join(LINE_PACK_DIR, "core.md")}
 FORMAL_CAP = 40
 WATCH_CAP = 12
 
@@ -305,7 +305,7 @@ def main():
     digest = parse_digest(digest_text)
     dirs, leader_names, hot_concepts = parse_confirm(confirm_text)
     kit_fields, kit_over, kit_deep = parse_kit(kit_text)
-    fish_names = parse_fish(os.path.join(WS, "youzi-ge/BRIEF.md"))
+    fish_names = parse_fish(os.path.join(WS, "discipline-line/BRIEF.md"))
 
     snap_by_code, snap_by_name = {}, {}
     for r in snap if isinstance(snap, list) else []:
@@ -528,22 +528,22 @@ def main():
 
     # ---- 跨线预裁（staging-20261126）----
     # 确定性规则（按现行分线速览的生成逻辑）：
-    #   信号定义：柚子=is_fish(鱼池,特异性10) 或 in_mild(温和红开放量,4)；
+    #   信号定义：纪律=is_fish(鱼池,特异性10) 或 in_mild(温和红开放量,4)；
     #   趋势=is_leader(方向聚合领涨,9)；专家=in_super(超预期主体,8) /
-    #   in_vol(放量红盘,6) / in_amt(额前排,3)；ruobing=in_deep(深水低吸位,7) /
+    #   in_vol(放量红盘,6) / in_amt(额前排,3)；core=in_deep(深水低吸位,7) /
     #   in_amt(人气额前排,3)。取特异性最高信号定主归属；
-    #   最高信号并列（典型：仅 in_amt 同时命中专家与 ruobing 的通用额前排）
+    #   最高信号并列（典型：仅 in_amt 同时命中专家与 core 的通用额前排）
     #   或无任何分线信号（仅 in_gain 涨幅前排）→「待主裁」，由主执行体裁定。
     def preassign(m):
         sig = []
-        if m["is_fish"]: sig.append((10, "柚子", "鱼池"))
+        if m["is_fish"]: sig.append((10, "纪律", "鱼池"))
         if m["is_leader"]: sig.append((9, "趋势", "方向领涨"))
         if m["in_super"]: sig.append((8, "专家", "超预期主体"))
-        if m["in_deep"]: sig.append((7, "ruobing核心", "深水低吸位"))
+        if m["in_deep"]: sig.append((7, "核心线", "深水低吸位"))
         if m["in_vol"]: sig.append((6, "专家", "放量红盘"))
-        if m["in_mild"]: sig.append((4, "柚子", "温和红开放量"))
+        if m["in_mild"]: sig.append((4, "纪律", "温和红开放量"))
         if m["in_amt"]:
-            sig.append((3, "专家", "额前排")); sig.append((3, "ruobing核心", "额前排人气"))
+            sig.append((3, "专家", "额前排")); sig.append((3, "核心线", "额前排人气"))
         if not sig:
             return "待主裁", "无分线信号"
         top = max(s[0] for s in sig)
@@ -610,8 +610,8 @@ def main():
     else:
         out.append("- （confirm 无有效方向聚合）")
     out.append("")
-    out.append("## 候选速览·柚子（鱼池现状＋温和红开/平开放量＝柚子确认口径）")
-    out.append(f"> 判定只读本线包＋本速览段＋预写，源文件仅争议时回查（线包：{LINE_PACK_FILES['柚子']}）")
+    out.append("## 候选速览·纪律（鱼池现状＋温和红开/平开放量＝纪律确认口径）")
+    out.append(f"> 判定只读本线包＋本速览段＋预写，源文件仅争议时回查（线包：{LINE_PACK_FILES['纪律']}）")
     for m in sorted((members[c] for c in fish_codes if c in members), key=lambda m: -m["amt"]):
         dist = (m["price"] / m["ma5_auc"] - 1) * 100 if m["ma5_auc"] else None
         out.append(f"- 鱼池·{m['name']} {m['code']}：竞价 {fmt_pct(m['chg'])}（{m['price']:.2f}）额 {m['amt']:.2f} 亿、"
@@ -641,13 +641,13 @@ def main():
             if nm and nm not in seen_lead:
                 seen_lead.append(nm)
                 _lead_rows.append(f"- {x['concept']}领涨·{nm}：{n[1]}%")
-    for _tl in ("趋势_归因", "趋势_乌江"):
+    for _tl in ("趋势线A", "趋势线B"):
         out.append(f"## 候选速览·{_tl}（方向聚合领涨股）")
         out.append(f"> 判定只读本线包＋本速览段＋预写，源文件仅争议时回查（线包：{LINE_PACK_FILES[_tl]}）")
         out.extend(_lead_rows)
         out.append("")
-    out.append("## 候选速览·ruobing核心（人气核心额前排＋深水强势热门低吸位）")
-    out.append(f"> 判定只读本线包＋本速览段＋预写，源文件仅争议时回查（线包：{LINE_PACK_FILES['ruobing核心']}）")
+    out.append("## 候选速览·核心线（人气核心额前排＋深水强势热门低吸位）")
+    out.append(f"> 判定只读本线包＋本速览段＋预写，源文件仅争议时回查（线包：{LINE_PACK_FILES['核心线']}）")
     for name, code, chg, amt in sorted((x for x in digest["amt"] if x[2] > -2), key=lambda x: -x[2])[:8]:
         out.append(f"- 人气·{name} {code}：{fmt_pct(chg)} 额 {amt:.2f} 亿")
     for code, dd in list(kit_deep.items())[:8]:
@@ -684,7 +684,7 @@ def main():
             if m["flags"]:
                 reason += "【核对：" + "；".join(m["flags"]) + "】"
             reason += gate_label(m) + f"【预裁：{m['pre_line']}·{m['pre_why']}】"
-            _line_cell = ("⟦趋势_归因/趋势_乌江⟧" if m["pre_line"] == "趋势"
+            _line_cell = ("⟦趋势线A/趋势线B⟧" if m["pre_line"] == "趋势"
                           else m["pre_line"] if m["pre_line"] != "待主裁" else "⟦线别⟧")
             out.append(f"| {m['name']} | {_theme_label(m['theme'], m['concept'])} | "
                        f"{fmt_pct(m['chg'])}（{m['price']:.2f}） | {fmt_vol(m['vr'])} | {m['streak']} | "
@@ -707,8 +707,8 @@ def main():
         f.write(text)
 
     # ---- 分线判定文件（额外产物，不改主骨架一字）----
-    JUDGE_SLUG = {"柚子": "youzi", "专家": "expert", "趋势_归因": "trend-guiyin",
-                  "趋势_乌江": "trend-wujiang", "ruobing核心": "ruobing"}
+    JUDGE_SLUG = {"纪律": "discipline", "专家": "expert", "趋势线A": "trend-a",
+                  "趋势线B": "trend-b", "核心线": "core"}
     FORMAL_BOILER = ("买点：⟦价位，条件⟧；不买：跌破 ⟦证伪线⟧。"
                      "⟦理由：先方向位置、后形态强度，含三件套⟧")
     WATCH_BOILER = "⟦升级触发：回踩结构位企稳或放量再起⟧；不买：跌破 ⟦证伪线⟧。⟦理由⟧"
@@ -765,7 +765,7 @@ def main():
             sub_rows = pool_rows_all
             pool_note = "（本线速览段未命中候选池行，附全池防漏）"
         mine = [formal_by_name[m["name"]] for m in formal_draft
-                if (m["pre_line"] == ln or (ln in ("趋势_归因", "趋势_乌江")
+                if (m["pre_line"] == ln or (ln in ("趋势线A", "趋势线B")
                     and m["pre_line"] == "趋势")) and m["name"] in formal_by_name]
         pending = [formal_by_name[m["name"]] for m in formal_draft
                    if m["pre_line"] == "待主裁" and m["name"] in formal_by_name]

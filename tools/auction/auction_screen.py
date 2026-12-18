@@ -315,7 +315,7 @@ def main():
             mild.sort(key=lambda t: -t[1])
             seg = "；".join(f"{r['name']} {r['code']} {r['chg']:+.2f}% 放量{v:+.0f}%"
                             for r, v in mild[:30])
-            lines.append(f"\n## 候选温和红开/平开（-1%~+3%）且放量>+50%（柚子确认口径）\n{seg or '无'}")
+            lines.append(f"\n## 候选温和红开/平开（-1%~+3%）且放量>+50%（纪律确认口径）\n{seg or '无'}")
         else:
             lines.append(f"\n## 候选温和红开/平开（-1%~+3%，共 {len(mild)} 只，放量基线不可用）\n"
                          f"{fmt(sorted(mild, key=lambda r: -r['amount'])[:20])}")

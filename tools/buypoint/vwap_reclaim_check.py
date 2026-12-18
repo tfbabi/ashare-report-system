@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(WS, "quant-tools"))
 from market_data import concept_label  # noqa: E402  题材概念列共用口径（2026-12-08 用户定）
 SNAP_DIR = os.path.join(WS, "market-data/snapshots")
 HIDDEN = os.path.join(WS, "goals/goal/hidden_files")
-YOUZI = os.path.join(WS, "youzi-ge")
+YOUZI = os.path.join(WS, "discipline-line")
 STATE_PATH = os.path.expanduser("~/hooks/state/vwap-reclaim.json")
 TIER_RANK = {"观察": 1, "超预期": 2, "正式": 3}
 DRY = os.environ.get("HATCH_HOOK_DRY_RUN") == "1"
@@ -61,7 +61,7 @@ def parse_md_pool(path, pool, name2code):
                 mode = "观察"
             elif lvl <= 2:
                 mode = None
-            # 三级及以下标题（如「### 柚子（5 只）」）不重置、继承上级档位
+            # 三级及以下标题（如「### 纪律（5 只）」）不重置、继承上级档位
             # （2026-11-26 修：尾盘四线合并的线别小节标题曾把正式名单整段漏掉）
             continue
         if mode and ln.startswith("|"):

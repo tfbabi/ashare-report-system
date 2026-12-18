@@ -19,7 +19,7 @@
               price 兼容 ref_price，pct 兼容 day_chg。
   add-from-md --date D --line L --source S --file report.md [--time HH:MM] [--tier T]
               从报告 markdown 表格解析「名称｜代码」成对登记；
-              章节标题含 柚子/专家/趋势/ruobing核心 时自动切换线别，
+              章节标题含 纪律/专家/趋势/核心线 时自动切换线别，
               表格自带「线」列时以该列为准；名称缺失用 base_info 补，
               只有名称无代码时用 base_info 名称反查兜底。
   mentioned   --date D [--line L]
@@ -40,7 +40,7 @@ BASE_DIR = os.path.expanduser("~/workspace/market-data")
 DAY_DIR = os.path.join(BASE_DIR, "picks_day")
 BASE_INFO = os.path.join(BASE_DIR, "base_info.json")
 
-LINE_KEYWORDS = ["ruobing核心", "柚子", "专家", "趋势", "核心"]
+LINE_KEYWORDS = ["核心线", "纪律", "专家", "趋势", "核心"]
 CODE_RE = re.compile(r"(?<!\d)(\d{6})(?!\d)")
 
 
@@ -220,7 +220,7 @@ def parse_price(s):
 def detect_line(text, fallback):
     for kw in LINE_KEYWORDS:
         if kw in text:
-            return "ruobing核心" if kw in ("核心", "ruobing核心") else kw
+            return "核心线" if kw in ("核心", "核心线") else kw
     return fallback
 
 

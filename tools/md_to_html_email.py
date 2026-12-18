@@ -377,17 +377,17 @@ def nowrap_short_columns(html: str) -> str:
 
 LINE_BANNERS = [
     # (关键词, 底色, 字色, 色块) —— 浅底深字（用户 2026-11-03 定：深色太重，弄浅点）
-    ("柚子", "#dbeafe", "#1e40af", "🟦"),
+    ("纪律", "#dbeafe", "#1e40af", "🟦"),
     ("专家", "#ffedd5", "#9a3412", "🟧"),
     ("趋势", "#dcfce7", "#166534", "🟩"),
-    ("ruobing", "#ede9fe", "#5b21b6", "🟪"),
+    ("core", "#ede9fe", "#5b21b6", "🟪"),
     ("核心", "#ede9fe", "#5b21b6", "🟪"),
 ]
 
 
 def style_line_banners(html: str) -> str:
     """四线段标题 → 整行浅色横幅（用户 2026-11-03 定：每条线看不清，要一眼知道是谁选的）。
-    柚子浅蓝／专家浅橙／趋势浅绿／ruobing核心浅紫，浅底＋同色系深字，加粗大字号。"""
+    纪律浅蓝／专家浅橙／趋势浅绿／核心线浅紫，浅底＋同色系深字，加粗大字号。"""
     def repl(m):
         tag, text = m.group(1), m.group(3)
         plain = re.sub(r"<[^>]+>", "", text).strip()
@@ -402,7 +402,7 @@ def style_line_banners(html: str) -> str:
 
 
 def color_line_cells(html: str) -> str:
-    """表格首列若是线别名（柚子/专家/趋势/ruobing核心），整格染成线别色底白字，
+    """表格首列若是线别名（纪律/专家/趋势/核心线），整格染成线别色底白字，
     与段头横幅同色系——简介小表里也能一眼对上是谁选的（用户 2026-11-03 定）。"""
     def row_repl(m):
         row = m.group(0)
@@ -428,7 +428,7 @@ def color_line_cells(html: str) -> str:
 
 def _limit_threshold(code: str, name: str) -> float:
     """涨停判定阈值（按板块涨幅限制，取略低于名义值容误差）：
-    ST 5%、双创 20%、北交所 30%、主板 10%（口径同独钓：主板≥9.8/双创≥19.7）。"""
+    ST 5%、双创 20%、北交所 30%、主板 10%（口径同外部公式：主板≥9.8/双创≥19.7）。"""
     if "ST" in name.upper():
         return 4.8
     if code.startswith(("688", "689", "300", "301")):

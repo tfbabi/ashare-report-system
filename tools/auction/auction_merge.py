@@ -3,14 +3,14 @@
 """竞价简版脚本合并器（2026-11-27 提速改造：判定短裁决 + 合并脚本化）。
 
 读四线判定员落盘的短裁决 auction-verdict-<line>-<日期>.json（有几份读几份，
-line = youzi/expert/trend/ruobing），每条 pick = {name, tier, basis}，数组
+line = discipline/expert/trend/core），每条 pick = {name, tier, basis}，数组
 顺序即本线排名；再读字段表 auction-brief-fields-<日期>.json 与预写
 auction-prewrite-<日期>.json，机械拼装出 auction-brief-filled-<日期>.md
 （格式与 auction_brief_finalize.py 的输入完全兼容：标题 + 一句话结论 +
 四线正式名单 7 列表 + 下一观察点）。
 
 跨线同名机械裁定主归属：正式优先于观察；同档取 verdict 内排名靠前者；
-同档同名次按 youzi -> expert -> trend -> ruobing 固定序。落败方不进正式
+同档同名次按 discipline -> expert -> trend -> core 固定序。落败方不进正式
 （现行简版口径：不另列任何名单），只在裁定打印中记为观察并注主归属；
 tier=观察 的胜出票同样不进简版、只打印留痕。
 
@@ -37,9 +37,9 @@ import argparse, json, os, re, sys
 
 WS = os.path.expanduser("~/workspace")
 HF_DEFAULT = os.path.join(WS, "goals/goal/hidden_files")
-LINE_ORDER = ["youzi", "expert", "trend-guiyin", "trend-wujiang", "ruobing"]
-LINE_DISP = {"youzi": "柚子", "expert": "专家", "trend-guiyin": "趋势_归因",
-             "trend-wujiang": "趋势_乌江", "ruobing": "ruobing核心"}
+LINE_ORDER = ["discipline", "expert", "trend-a", "trend-b", "core"]
+LINE_DISP = {"discipline": "纪律", "expert": "专家", "trend-a": "趋势线A",
+             "trend-b": "趋势线B", "core": "核心线"}
 FORMAL_HEADER = ["名称", "题材", "涨幅（现价）", "竞价较昨日",
                  "连涨天数", "线别", "一句理由"]  # 题材/概念 2026-12-18 合并一列
 
@@ -146,7 +146,7 @@ def main():
     line_formal_n = {}
     _verdict_sources = [(ln, ln) for ln in LINE_ORDER]
     if not any(os.path.exists(os.path.join(vdir, f"auction-verdict-{ln}-{date}.json"))
-               for ln in ("trend-guiyin", "trend-wujiang")):
+               for ln in ("trend-a", "trend-b")):
         _verdict_sources.append(("trend", None))  # 旧版单趋势 verdict 兼容
     for src_line, line in _verdict_sources:
         p = os.path.join(vdir, f"auction-verdict-{src_line}-{date}.json")
@@ -159,7 +159,7 @@ def main():
             present.append(line)
         else:
             absent = [x for x in absent
-                      if x not in ("trend-guiyin", "trend-wujiang")]
+                      if x not in ("trend-a", "trend-b")]
         picks = v.get("picks", []) if isinstance(v, dict) else v
         seen_here = set()
         for i, pk in enumerate(picks or []):
@@ -173,8 +173,8 @@ def main():
                       f"只取先行：{name}")
                 continue
             seen_here.add(name)
-            _ln = line or ("trend-wujiang" if pk.get("subline") == "趋势_乌江"
-                           else "trend-guiyin")
+            _ln = line or ("trend-b" if pk.get("subline") == "趋势线B"
+                           else "trend-a")
             claims.setdefault(name, []).append(
                 (_ln, tier, i + 1, basis))
         line_formal_n[line] = sum(

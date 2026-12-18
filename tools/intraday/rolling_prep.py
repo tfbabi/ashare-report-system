@@ -25,11 +25,11 @@ from datetime import datetime, timedelta, timezone
 QT = os.path.expanduser("~/workspace/quant-tools")
 VENV_PY = os.path.join(QT, "venv/bin/python")
 WS = os.path.expanduser("~/workspace")
-DIGEST_MD = os.path.join(WS, "youzi-ge/盯盘摘要-最新.md")
+DIGEST_MD = os.path.join(WS, "discipline-line/盯盘摘要-最新.md")
 SNAP = os.path.join(WS, "market-data/snapshots/intraday-latest.json")
 BASE_INFO = os.path.join(WS, "market-data/base_info.json")
 OUT_DIR = os.path.join(WS, "market-data/rolling-prep")
-YZ_DIR = os.path.join(WS, "youzi-ge")
+YZ_DIR = os.path.join(WS, "discipline-line")
 HF_DIR = os.path.join(WS, "goals/goal/hidden_files")
 
 
@@ -485,7 +485,7 @@ def dip_section():
 def _names_from_rolling_text(text):
     """从滚动报告文本抽正式+观察名单的股票名（仅名称列）。
     标题判定与 mention_collect.extract_rolling 同口径：## 正式名单、
-    ## 观察*、## 四线线别标题（柚子/专家/趋势/ruobing核心）为名单节；
+    ## 观察*、## 四线线别标题（纪律/专家/趋势/核心线）为名单节；
     ## 选股/增量名单 下的 ### 线别小节为正式名单。"""
     names = []
     collect = False
@@ -507,8 +507,8 @@ def _names_from_rolling_text(text):
             elif title.startswith("二、选股") or title == "选股" \
                     or title.startswith("增量名单"):
                 in_pick = True
-            elif "柚子" in title or "专家" in title or "趋势" in title \
-                    or "ruobing" in title or "核心" in title:
+            elif "纪律" in title or "专家" in title or "趋势" in title \
+                    or "core" in title or "核心" in title:
                 collect = True
             continue
         if line.startswith("# "):
@@ -541,8 +541,8 @@ def _names_from_rolling_text(text):
 def mentioned_section(date, label):
     """今日已提及（滚动口径）（2026-11-18 晚用户定）：汇总今天此前各趟已落盘
     滚动报告里正式+观察名单出现过的股票名（去重、按首现顺序），供执行体
-    避开本趟正式名单。首选当日合集 youzi-ge/盘中滚动-<日期>.md（含名单表
-    时）；拿不到名单时回退 mention_collect 同源的单趟文件（youzi-ge/ 与
+    避开本趟正式名单。首选当日合集 discipline-line/盘中滚动-<日期>.md（含名单表
+    时）；拿不到名单时回退 mention_collect 同源的单趟文件（discipline-line/ 与
     hidden_files/ 下 盘中滚动-<日期>-<HHMM>*.md）。都拿不到输出「无（首趟
     或源缺失）」，绝不回退旧日期文件，失败不阻断。"""
     head = "## 今日已提及（滚动口径；下列票不进本趟正式名单，走强只作正文文字提示）\n"

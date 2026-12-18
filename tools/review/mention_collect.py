@@ -183,28 +183,28 @@ def iter_tables(body):
 def line_of_title(title):
     """标题→线别（分线小节标题含线名/色块）。"""
     t = title.replace(" ", "")
-    if "柚子" in t:
-        return "柚子"
+    if "纪律" in t:
+        return "纪律"
     if "专家" in t:
         return "专家"
-    if "趋势_归因" in t:
-        return "趋势_归因"
-    if "趋势_乌江" in t:
-        return "趋势_乌江"
+    if "趋势线A" in t:
+        return "趋势线A"
+    if "趋势线B" in t:
+        return "趋势线B"
     if "趋势" in t:
         return "趋势"
-    if "ruobing" in t or "核心" in t:
-        return "ruobing核心"
+    if "core" in t or "核心" in t:
+        return "核心线"
     return None
 
 
 def norm_line(cell):
-    """合并观察表的「线」列取值→线别（多线并列取第一个，如「柚子/专家/趋势」）。"""
-    for k in ("趋势_归因", "趋势_乌江", "柚子", "专家", "趋势"):
+    """合并观察表的「线」列取值→线别（多线并列取第一个，如「纪律/专家/趋势」）。"""
+    for k in ("趋势线A", "趋势线B", "纪律", "专家", "趋势"):
         if k in cell:
             return k
-    if "ruobing" in cell or "核心" in cell:
-        return "ruobing核心"
+    if "core" in cell or "核心" in cell:
+        return "核心线"
     return None
 
 
@@ -281,7 +281,7 @@ def send_time_of(path):
 
 def extract_eight(text):
     """四线八份早间：# …选股 段内的 ## 正式名单/正式、## 观察名单/观察。
-    午间版式（2026-11-13）：单 H1「# 四线八份 · … 午间」＋ H2「## 🟦 柚子正式名单」
+    午间版式（2026-11-13）：单 H1「# 四线八份 · … 午间」＋ H2「## 🟦 纪律正式名单」
     式分线表，同样收录；复盘 H2（含「复盘」不含「正式名单」）不收。"""
     out = []
     in_pick = False
@@ -308,7 +308,7 @@ def extract_eight(text):
                 cur_tier, cur_sub = "正式", ""
                 cur_line = line_of_title(title) or cur_line
             elif "选股" in title and line_of_title(title):
-                # 2026-11-17 修：分线原文 H2 为「《🟦 柚子选股 · …》」式
+                # 2026-11-17 修：分线原文 H2 为「《🟦 纪律选股 · …》」式
                 # （早间、午间同病），正式表挂在此类标题下；旧版只认
                 # 「正式名单」标题，整段漏收（当日靠执行体手工补录）。
                 cur_tier, cur_sub = "正式", ""
@@ -323,7 +323,7 @@ def extract_eight(text):
         if level == 3 and (cur_tier or "正式" in title
                            or "趋势_" in title):
             # 2026-11-27 修：午间合并稿版式为「## 四线正式名单」下挂
-            # 「### 《🟦 柚子选股…》」分线小节、表在 H3 下；旧版只处理
+            # 「### 《🟦 纪律选股…》」分线小节、表在 H3 下；旧版只处理
             # H2 正文，整段 16 只漏收（section_empty）。与 extract_auction
             # 同款处理：H3 体内的表按分线标题归属收录。
             out += table_entries(body, cur_tier or "正式", cur_sub or "",
@@ -343,7 +343,7 @@ def extract_auction(text):
             continue
         if level == 2:
             t = title.replace(" ", "")
-            if t in ("柚子", "专家", "趋势", "趋势_归因", "趋势_乌江", "ruobing核心"):
+            if t in ("纪律", "专家", "趋势", "趋势线A", "趋势线B", "核心线"):
                 cur = ("正式", "", line_of_title(title))
             elif t.startswith("四线正式名单") or t.startswith("补选正式名单"):
                 # 旧版式：四线正式共用一张表（线别在表内第一列），如 2026-11-12；
@@ -475,7 +475,7 @@ def extract_rolling(text):
                 in_pick, cur = False, ("观察", "·观察")
                 out += table_entries(body, cur[0], cur[1])
             elif line_of_title(title):
-                # 2026-11-17 9:35起滚动改版：四线小节直接为 ## 柚子/专家/趋势/ruobing核心，
+                # 2026-11-17 9:35起滚动改版：四线小节直接为 ## 纪律/专家/趋势/核心线，
                 # 无「## 选股」+「### 四线」结构；此类二级线标题即正式名单
                 in_pick, cur = False, None
                 out += table_entries(body, "正式", "", line=line_of_title(title))
@@ -532,8 +532,8 @@ def extract_chartline(text):
 def extract_tail(text):
     """尾盘合并稿：各线段 ## 正式（N只）/## 观察（N只）。偏好形态观察不收。
 
-    2026-11-13 起为四线合并版式：## 🟦 柚子尾盘选股 等四线小节（节内表即正式），
-    ## 观察名单（四线合并）为合并观察表；ruobing 正式 0 只时节内无表。
+    2026-11-13 起为四线合并版式：## 🟦 纪律尾盘选股 等四线小节（节内表即正式），
+    ## 观察名单（四线合并）为合并观察表；core 正式 0 只时节内无表。
     旧版式（## 正式/## 观察）仍兼容。
     """
     out = []
@@ -634,7 +634,7 @@ ACTIVE_ROLLING = {"滚动9:32", "滚动9:37", "滚动9:42", "滚动9:47", "滚�
 
 def session_plan(date, scope):
     hf = os.path.join(WS, "goals/goal/hidden_files")
-    yz = os.path.join(WS, "youzi-ge")
+    yz = os.path.join(WS, "discipline-line")
     plan = [
         ("早间八份", "eight",
          # 2026-11-16：八份落盘改为 hf/四线八份-<日期>-早间.md（分线原文拼接，非合并稿）
@@ -1012,7 +1012,7 @@ def main():
             # 合集盘中滚动-<日期>.md；按一级标题时间切出本趟一节再抽取。
             m = re.match(r"滚动(\d{1,2}:\d{2})$", sess_name)
             if m:
-                for cp in (os.path.join(WS, "youzi-ge", f"盘中滚动-{date}.md"),
+                for cp in (os.path.join(WS, "discipline-line", f"盘中滚动-{date}.md"),
                            os.path.join(WS, "goals/goal/hidden_files", f"盘中滚动-{date}.md")):
                     if os.path.exists(cp):
                         sec = extract_cum_section(load_text(cp), m.group(1))
